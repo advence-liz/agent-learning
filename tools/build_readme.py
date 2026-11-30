@@ -6,6 +6,7 @@ cur = json.load(open(os.path.join(ROOT, 'curriculum.json')))
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from parts import AGENT_PARTS, INDEPENDENT_PARTS, PARTS as _PARTS, ORDER, chapter_groups, label
+from project_docs import PROJECTS
 PARTS = {pid: (label(pid), desc, advice) for pid, _, _, desc, advice, _ in _PARTS}
 
 def status(c):
@@ -22,6 +23,8 @@ w('')
 w('- **[Agent 研发 →](p0-core/00-guide.md)**：从上下文与工具调用入门，拆解工业级实现，手写自己的 Agent，再准备研发面试。')
 w('- **[数据结构与算法 →](p9-algorithms/00-guide.md)**：用 TypeScript 练搜索、遍历和动态规划，最后实现任务依赖规划器。不需要模型或 API key。')
 w('- **[后端系统 →](p10-backend-systems/00-guide.md)**：围绕 SQL、缓存、MQ 和稳定性，拿同一条订单链路练首问、故障追问和限时设计。')
+for project in PROJECTS:
+    w(f'- **[{project.title} →]({project.start})**：{project.summary}')
 w('')
 w('## Agent 研发：先跑通，再拆解，最后自己做')
 w('')

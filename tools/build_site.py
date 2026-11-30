@@ -4,6 +4,7 @@
 本地预览：cd .site && uv run mkdocs serve   →  http://127.0.0.1:8000
 """
 import json, os
+from project_docs import PROJECT_DOC_DIRS
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = os.path.join(ROOT, '.site')
@@ -16,8 +17,10 @@ os.makedirs(DOCS, exist_ok=True)
 links = {p: os.path.join(ROOT, p) for p in dict.fromkeys(c['part'] for c in cur)}
 links['index.md'] = os.path.join(ROOT, 'README.md')
 links['stylesheets'] = os.path.join(SITE, 'stylesheets')
+links.update((path, os.path.join(ROOT, path)) for path in PROJECT_DOC_DIRS)
 for name, target in links.items():
     path = os.path.join(DOCS, name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     if os.path.islink(path):
         os.remove(path)
     if not os.path.exists(target):

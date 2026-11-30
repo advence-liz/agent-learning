@@ -15,6 +15,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 from parts import ORDER
+from project_docs import PROJECT_DOC_DIRS
 ALLOW_FILE = os.path.join(ROOT, 'publish', 'allow.txt')
 
 # 明显是示例用的假值：命中 BLOCK 规则但不算泄露
@@ -72,7 +73,7 @@ AUTO_REWRITTEN = {'local-paths'}
 def files():
     yield os.path.join(ROOT, 'README.md')
     yield os.path.join(ROOT, 'STYLE.md')
-    for d in ORDER:
+    for d in (*ORDER, *PROJECT_DOC_DIRS):
         base = os.path.join(ROOT, d)
         for dirpath, _, names in os.walk(base):
             for n in sorted(names):

@@ -23,7 +23,7 @@ import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # 指向站点外仓库文件的链接：配套代码 + 根目录的 STYLE.md
-CODE_LINK = re.compile(r'\]\(((?:\.\./)+(?:code/[^)#\s]+|STYLE\.md))(#[^)]*)?\)')
+CODE_LINK = re.compile(r'\]\(((?:\.\./)+[^)#\s]+)(#[^)]*)?\)')
 REPO_URL = os.environ.get('KB_REPO_URL', '').rstrip('/')
 REPO_REF = os.environ.get('KB_REPO_REF', 'main')
 KB_ROOT_PATH = re.compile(r'/Users/[^/\s`"\')]+/(?:[^/\s`"\')]+/)*agent-learn/')
@@ -42,6 +42,7 @@ D2_MIN_SCALE = 0.75
 import sys
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 from parts import AGENT_PARTS, ALGORITHM_PART, BACKEND_PART, INDEPENDENT_PARTS, BY_ID, chapter_groups, nav_label  # noqa: E402
+from project_docs import PROJECT_PAGE_PATHS, PROJECT_TAB, PROJECTS  # noqa: E402
 
 
 def on_config(config, **kwargs):
@@ -76,6 +77,9 @@ def on_config(config, **kwargs):
     for part in INDEPENDENT_PARTS:
         if items := part_items(part):
             nav.append({nav_label(part): items})
+    nav.append({PROJECT_TAB: [
+        {project.title: [{title: path} for title, path in project.pages]} for project in PROJECTS
+    ]})
     config['nav'] = nav
     return config
 
@@ -125,6 +129,9 @@ def on_page_context(context, page, config, nav, **kwargs):
     context['course_algorithm'] = entries.get(ALGORITHM_PART)
     context['course_backend'] = entries.get(BACKEND_PART)
     context['course_lectures'] = entries.get('p8-technical-lectures')
+    pages_by_source = {chapter.file.src_uri: chapter.url for chapter in nav.pages}
+    context['course_projects'] = [dict(title=p.title, url=pages_by_source[p.start])
+                                  for p in PROJECTS if p.start in pages_by_source]
 
 
 def on_page_markdown(markdown, page, **kwargs):
@@ -133,6 +140,9 @@ def on_page_markdown(markdown, page, **kwargs):
 
     def code_link(m):
         path = os.path.normpath(os.path.join(src_dir, m.group(1)))
+        rel = os.path.relpath(path, ROOT)
+        if rel in PROJECT_PAGE_PATHS or not (rel.startswith('code/') or rel == 'STYLE.md'):
+            return m.group(0)
         line_no = None
         if m.group(2) and re.fullmatch(r'#L(\d+)', m.group(2)):
             line_no = m.group(2)[2:]

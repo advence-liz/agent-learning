@@ -13,6 +13,7 @@ on:
       - 'p*-*/**'
       - 'README.md'
       - 'curriculum.json'
+      - 'code/*/docs/**'
       - 'publish/**'
       - 'tools/**'
       - '.site/**'

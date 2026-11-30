@@ -36,6 +36,16 @@
           {% endfor %}
         </ul>
       </section>
+      {% if course_projects %}
+        <section class="course-more" aria-labelledby="course-projects-title">
+          <h2 id="course-projects-title">实战项目</h2>
+          <ul class="course-steps" role="list">
+            {% for project in course_projects %}
+              <li><a href="{{ project.url | url }}">{{ project.title | e }}</a></li>
+            {% endfor %}
+          </ul>
+        </section>
+      {% endif %}
     </section>
   </div>
 

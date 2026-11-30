@@ -5,6 +5,9 @@
 - **[Agent 研发 →](p0-core/00-guide.md)**：从上下文与工具调用入门，拆解工业级实现，手写自己的 Agent，再准备研发面试。
 - **[数据结构与算法 →](p9-algorithms/00-guide.md)**：用 TypeScript 练搜索、遍历和动态规划，最后实现任务依赖规划器。不需要模型或 API key。
 - **[后端系统 →](p10-backend-systems/00-guide.md)**：围绕 SQL、缓存、MQ 和稳定性，拿同一条订单链路练首问、故障追问和限时设计。
+- **[AI 客服实战 →](code/ai-support-lab/docs/index.md)**：独立运行 LangChain.js 与 Vercel AI SDK 客服，练引用、查单、工单与故障恢复。
+- **[Research Agent →](code/interview-node/docs/index.md)**：先跑手写研究 Agent，再对照 LangGraph 工程版的审批、恢复与产物发布。
+- **[Mini Coding Agent →](code/mini_cc-node/docs/index.md)**：离线跑通命令行 Agent，再用 21 章递进课程拆解其运行时。
 
 ## Agent 研发：先跑通，再拆解，最后自己做
 

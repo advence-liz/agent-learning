@@ -49,7 +49,7 @@ class NavigationTests(unittest.TestCase):
         hooks = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(hooks)
         nav = hooks.on_config({})['nav']
-        self.assertEqual([next(iter(item)) for item in nav], ['首页', 'Agent 研发', '数据结构与算法', '后端系统'])
+        self.assertEqual([next(iter(item)) for item in nav], ['首页', 'Agent 研发', '数据结构与算法', '后端系统', '实战项目'])
         self.assertEqual(nav[0]['首页'], 'index.md')
         agent = nav[1]['Agent 研发']
         self.assertEqual(agent[0], {'Agent 导读': 'p0-core/00-guide.md'})
@@ -83,6 +83,28 @@ class NavigationTests(unittest.TestCase):
         self.assertEqual(list(chapter_paths(algorithms)), [
             c['out'] for c in curriculum if c['part'] == 'p9-algorithms'
         ])
+
+    def test_all_hands_on_projects_have_homepages_in_one_tab(self):
+        from check_publish import files
+        from project_docs import PROJECTS
+
+        spec = importlib.util.spec_from_file_location('site_hooks', ROOT / '.site/hooks.py')
+        hooks = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hooks)
+        projects = hooks.on_config({})['nav'][-1]['实战项目']
+        self.assertEqual([next(iter(item)) for item in projects], ['AI 客服实战', 'Research Agent', 'Mini Coding Agent'])
+        scanned = {Path(path) for path in files()}
+        self.assertEqual(len(PROJECTS), len(projects))
+        for project, item in zip(PROJECTS, projects):
+            with self.subTest(project=project.title):
+                self.assertEqual(item[project.title][0], {'项目首页': project.start})
+                self.assertIn(f']({project.start})', (ROOT / 'README.md').read_text())
+                expected = {ROOT / path for _, path in project.pages}
+                self.assertEqual(expected, set((ROOT / project.docs).glob('*.md')))
+                self.assertTrue(expected <= scanned)
+                for page in expected:
+                    for target in re.findall(r'\]\(([^:#)\s]+)\)', page.read_text()):
+                        self.assertTrue((page.parent / target).is_file(), f'{page.name}: {target}')
 
     def test_backend_curriculum_is_complete_and_scanned(self):
         import check_publish
