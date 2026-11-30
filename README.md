@@ -68,6 +68,7 @@
 - [ ] [Workflow 和 Agent](p2-agent-basics/05-workflow-vs-agent.md) · ✍️ 原创 · [原文](https://labuladong.online/zh/ai-coding/basics/workflow-vs-agent/)
 - [ ] [用 Agent SDK 简化开发](p2-agent-basics/06-agent-sdk.md) · ✍️ 原创 · [原文](https://labuladong.online/zh/ai-coding/basics/agent-sdk/)
 - [ ] [其他主流 Agent SDK 对比](p2-agent-basics/07-agent-sdk-comparison.md) · ✍️ 原创 · [原文](https://labuladong.online/zh/ai-coding/basics/agent-sdk-comparison/)
+- [ ] [LangChain 社招实战：讲清工具循环、恢复和验收边界](p2-agent-basics/13-langchain-interview.md) · ✍️ 原创
 - [ ] [给 Agent 加上可观测性](p2-agent-basics/08-agent-observability.md) · ✍️ 原创 · [原文](https://labuladong.online/zh/ai-coding/basics/agent-observability/)
 - [ ] [详解 LLM API 的流式响应模式](p2-agent-basics/09-streaming-response.md) · ✍️ 原创 · [原文](https://labuladong.online/zh/ai-coding/basics/streaming-response/)
 - [ ] [动手开发 MCP 工具](p2-agent-basics/10-mcp-tool.md) · ✍️ 原创 · [原文](https://labuladong.online/zh/ai-coding/basics/mcp-tool/)

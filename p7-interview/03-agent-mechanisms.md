@@ -181,6 +181,7 @@
 | 幻觉的成因和缓解方法；怎么做引用溯源 | L2 | 成因本库未系统展开，见 [Why Language Models Hallucinate](https://arxiv.org/abs/2509.04664)；[token 预测](../p0-core/04-llm-token-prediction.md)的「第三步」只解释了其中一点：逐 token 抽样，一步抽歪，后面就顺着歪掉的前缀往下写。引用溯源的最小做法见 [RAG 问答机器人](../p2-agent-basics/03-rag-qa-bot.md)的「拼 prompt」：只按资料回答并标出处编号 |
 | 外部工具出错或超时，怎么容错和恢复 | L2 | [错误处理与重试](../p4-mini-cc/03-error-handling.md) |
 | token 用量暴涨怎么排查；一次对话花了 10 万 token，怎么控成本 | L2 | [token 计费](../p0-core/03-messages-and-tokens.md)、[可观测性](../p2-agent-basics/08-agent-observability.md)、[成本控制与模型路由](../p3-agent-internals/17-cost-and-routing.md) |
+| LangChain 工具循环、线程恢复与幂等边界；如何验证实际结果 | L2 | [LangChain 社招实战](../p2-agent-basics/13-langchain-interview.md) |
 | LangGraph 的 state、条件边、人在环中；和自己写循环怎么选 | L2 | [SDK 对比](../p2-agent-basics/07-agent-sdk-comparison.md) |
 | 什么是 SDD（规格驱动开发） | L2 | 本库未展开，可查 [OpenSpec](https://github.com/Fission-AI/OpenSpec) 与 [Spec Kit](https://github.com/github/spec-kit) |
 | 什么是 Harness Engineering，为什么能提升复杂任务的表现 | L3 | [Harness Engineering](../p3-agent-internals/12-harness-engineering.md) |

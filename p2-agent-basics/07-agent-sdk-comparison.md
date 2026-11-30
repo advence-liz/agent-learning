@@ -333,6 +333,6 @@ Node 版：`Report` 加 `files_changed: z.array(z.string())`，`model` 的 `doGe
 - Vercel AI SDK：<https://ai-sdk.dev/>（`MockLanguageModelV4` 见其 testing 文档）
 - LangChain / LangGraph / DeepAgents 的分层依据（官方 overview，本文仅核对文档，未新增本机 API 实验）：[LangChain · JS](https://docs.langchain.com/oss/javascript/langchain/overview) / [Python](https://docs.langchain.com/oss/python/langchain/overview)、[LangGraph · Python](https://docs.langchain.com/oss/python/langgraph/overview)、[Deep Agents · JS](https://docs.langchain.com/oss/javascript/deepagents/overview) / [Python](https://docs.langchain.com/oss/python/deepagents/overview)。用于核对抽象与组合关系，不作为具体版本默认配置或业务可靠性的保证。
 - OpenAI Agents SDK：<https://openai.github.io/openai-agents-python/>（quickstart、handoffs）
-- 本库：上一章 [用 Agent SDK 简化开发](./06-agent-sdk.md) · [Workflow 和 Agent](./05-workflow-vs-agent.md) · 下一章 [给 Agent 加上可观测性](./08-agent-observability.md)
+- 本库：上一章 [用 Agent SDK 简化开发](./06-agent-sdk.md) · [Workflow 和 Agent](./05-workflow-vs-agent.md) · 下一章 [LangChain 社招实战](./13-langchain-interview.md)
 
 回到开头的问题：它们解决的是同一个问题吗？是，都是那个循环。该挑哪个？挑那个恰好替你做了「你最不想自己写的那一块」的。

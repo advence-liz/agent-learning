@@ -420,6 +420,6 @@ d local:card-b1 eval=pass
 - OpenTelemetry GenAI 语义约定：<https://opentelemetry.io/docs/specs/semconv/gen-ai/>
 - OTLP 规范（JSON 编码）：<https://opentelemetry.io/docs/specs/otlp/>
 - Claude Code 监控：<https://code.claude.com/docs/en/monitoring-usage>
-- 本库：[你的聊天记录存在哪](../p1-tools/07-session-storage.md) · 上一章 [其他主流 Agent SDK 对比](./07-agent-sdk-comparison.md) · 下一章 [流式响应](./09-streaming-response.md)
+- 本库：[你的聊天记录存在哪](../p1-tools/07-session-storage.md) · 上一章 [LangChain 社招实战](./13-langchain-interview.md) · 下一章 [流式响应](./09-streaming-response.md)
 
 回到开头的问题：那三分钟花在哪了？打开 trace，按耗时排序，最长的那几个 span 就是答案。至于为什么贵了一倍，看根 span 下 `input_tokens` 那一列是不是一路涨上去的。
