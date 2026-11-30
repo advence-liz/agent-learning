@@ -4,6 +4,12 @@
  * Use Material's desktop breakpoint; the mobile drawer has its own scroller.
  */
 @media screen and (min-width: 76.25em) {
+  /* The tabs already name the active track on desktop. Keep the guide link
+   * and the mobile drawer headings; only hide the duplicate section label. */
+  .md-nav--primary.md-nav--lifted > .md-nav__list > .md-nav__item--section.md-nav__item--active > label.md-nav__link {
+    display: none;
+  }
+
   .md-sidebar--primary:not(:has(> .md-sidebar__scrollwrap[style*="height:"])) {
     height: auto;
   }
