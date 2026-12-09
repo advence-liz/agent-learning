@@ -190,6 +190,87 @@ class SQLiteBackupTests(unittest.TestCase):
             backup_sqlite.backup(self.source, self.destination)
         self.assertTrue(any(stat.S_ISDIR(mode) for mode in modes))
 
+    def test_existing_destination_sidecars_are_preserved_and_rejected(self):
+        for suffix in ('-journal', '-wal', '-shm'):
+            with self.subTest(suffix=suffix):
+                destination = self.root / ('backup' + suffix + '.db')
+                sidecar = Path(str(destination) + suffix)
+                sidecar.write_bytes(b'preserve old journal')
+                try:
+                    with self.assertRaises(FileExistsError):
+                        backup_sqlite.backup(self.source, destination)
+                    self.assertFalse(destination.exists())
+                    self.assertEqual(sidecar.read_bytes(), b'preserve old journal')
+                finally:
+                    sidecar.unlink()
+
+    def test_sidecar_created_during_copy_prevents_publication(self):
+        connect = sqlite3.connect
+        calls = 0
+        sidecar = Path(str(self.destination) + '-journal')
+
+        def create_sidecar(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                sidecar.write_bytes(b'concurrent journal')
+            return connect(*args, **kwargs)
+
+        with patch.object(backup_sqlite.sqlite3, 'connect', side_effect=create_sidecar):
+            with self.assertRaises(FileExistsError):
+                backup_sqlite.backup(self.source, self.destination)
+        self.assertFalse(self.destination.exists())
+        self.assertEqual(sidecar.read_bytes(), b'concurrent journal')
+
+    def test_parent_open_failure_does_not_publish_backup(self):
+        original_open = os.open
+
+        def fail_parent(path, *args, **kwargs):
+            if path == self.destination.parent:
+                raise PermissionError('simulated unreadable directory')
+            return original_open(path, *args, **kwargs)
+
+        with patch.object(backup_sqlite.os, 'open', side_effect=fail_parent):
+            with self.assertRaises(PermissionError):
+                backup_sqlite.backup(self.source, self.destination)
+        self.assertFalse(self.destination.exists())
+
+    def test_sync_failure_reports_valid_published_backup_without_claiming_durability(self):
+        sync = os.fsync
+
+        def fail_directory(descriptor):
+            if stat.S_ISDIR(os.fstat(descriptor).st_mode):
+                raise OSError('simulated directory sync failure')
+            return sync(descriptor)
+
+        with patch.object(backup_sqlite.os, 'fsync', side_effect=fail_directory):
+            with redirect_stderr(io.StringIO()) as output:
+                self.assertEqual(backup_sqlite.main([str(self.source), str(self.destination)]), 1)
+        self.assertIn('备份已生成', output.getvalue())
+        self.assertIn('持久化未确认', output.getvalue())
+        self.assertNotIn('Traceback', output.getvalue())
+        self.assertEqual(self.rows(self.destination), [('migration-check',)])
+
+    def test_publication_and_sync_use_the_same_parent_descriptor(self):
+        link = os.link
+        sync = os.fsync
+        directories = []
+
+        def record_link(source, destination, *, dst_dir_fd):
+            self.assertEqual(destination, self.destination.name)
+            directories.append(os.fstat(dst_dir_fd).st_ino)
+            return link(source, destination, dst_dir_fd=dst_dir_fd)
+
+        def record_sync(descriptor):
+            if stat.S_ISDIR(os.fstat(descriptor).st_mode):
+                self.assertEqual(os.fstat(descriptor).st_ino, directories[0])
+            return sync(descriptor)
+
+        with patch.object(backup_sqlite.os, 'link', side_effect=record_link):
+            with patch.object(backup_sqlite.os, 'fsync', side_effect=record_sync):
+                backup_sqlite.backup(self.source, self.destination)
+        self.assertEqual(len(directories), 1)
+
     def test_cli_reports_failure_without_traceback(self):
         self.destination.write_text('keep')
         with redirect_stderr(io.StringIO()) as output:
