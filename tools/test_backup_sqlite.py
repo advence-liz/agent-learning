@@ -132,6 +132,64 @@ class SQLiteBackupTests(unittest.TestCase):
                 backup_sqlite.backup(self.source, self.destination)
         self.assertEqual(self.destination.read_bytes(), b'preserve replacement')
 
+    def test_final_path_is_absent_until_copy_is_validated(self):
+        connect = sqlite3.connect
+        calls = 0
+
+        def inspect_destination(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                self.assertFalse(self.destination.exists())
+            return connect(*args, **kwargs)
+
+        with patch.object(backup_sqlite.sqlite3, 'connect', side_effect=inspect_destination):
+            backup_sqlite.backup(self.source, self.destination)
+        self.assertEqual(self.rows(self.destination), [('migration-check',)])
+
+    def test_concurrent_destination_creation_is_not_overwritten(self):
+        connect = sqlite3.connect
+        calls = 0
+
+        def create_destination(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                self.destination.write_bytes(b'concurrent backup')
+            return connect(*args, **kwargs)
+
+        with patch.object(backup_sqlite.sqlite3, 'connect', side_effect=create_destination):
+            with self.assertRaises(FileExistsError):
+                backup_sqlite.backup(self.source, self.destination)
+        self.assertEqual(self.destination.read_bytes(), b'concurrent backup')
+
+    def test_maximum_length_destination_name(self):
+        destination = self.root / ('a' * 252 + '.db')
+        backup_sqlite.backup(self.source, destination)
+        self.assertEqual(self.rows(destination), [('migration-check',)])
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX file modes')
+    def test_restrictive_umask_still_creates_readable_private_backup(self):
+        previous_umask = os.umask(0o777)
+        try:
+            backup_sqlite.backup(self.source, self.destination)
+        finally:
+            os.umask(previous_umask)
+        self.assertEqual(stat.S_IMODE(self.destination.stat().st_mode), 0o600)
+        self.assertEqual(self.rows(self.destination), [('migration-check',)])
+
+    def test_publication_syncs_parent_directory(self):
+        sync = os.fsync
+        modes = []
+
+        def record_sync(descriptor):
+            modes.append(os.fstat(descriptor).st_mode)
+            return sync(descriptor)
+
+        with patch.object(backup_sqlite.os, 'fsync', side_effect=record_sync):
+            backup_sqlite.backup(self.source, self.destination)
+        self.assertTrue(any(stat.S_ISDIR(mode) for mode in modes))
+
     def test_cli_reports_failure_without_traceback(self):
         self.destination.write_text('keep')
         with redirect_stderr(io.StringIO()) as output:

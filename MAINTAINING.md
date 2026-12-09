@@ -36,7 +36,7 @@ gh --version
 | Node / npm | Node 24；直接运行 TypeScript，npm 按锁文件安装 | `.node-version`、各 `package.json` / `package-lock.json` |
 | D2 | Pages 当前固定 v0.9.0；本地版本不同先对齐再比较渲染 | `.github/workflows/pages.yml` |
 | Git / gh | Git 管源码，gh 查仓库、PR、Actions、Pages | Git 远端与 GitHub 账户权限 |
-| Docker Compose | 仅 platform 完整集成实验需要，不是站点依赖 | `code/interview-platform-node/compose.yaml` |
+| Docker Compose | platform 完整集成实验需要；恢复脚本须支持 `!override` 标签，本机实测 v5.1.1 | `code/interview-platform-node/compose.yaml` |
 
 版本文件是版本管理器的选择提示，不会自动安装工具；依赖精确版本以锁文件为准。Homebrew 的 d2 版本可能比 CI 新，`brew install d2` 不保证恰好得到 CI 的版本。
 
@@ -112,7 +112,7 @@ python3 tools/maintain.py test --project algorithm-node
 
 维护入口对 Node 工程依次运行其已有 `typecheck`、`lint`、`test`；没有定义的脚本不会硬造。Python 工程使用 `uv run --frozen pytest -q`，`agent` 另补 unittest。它不会自动跑 `live`、Docker 集成或任何 demo；客服测试会清除子进程的 `SUPPORT_OPENAI_MODEL`，避免继承 shell 的真实模型开关。
 
-`setup --project all` 会安装包括 ML 的所有工程，可能耗时并下载数 GB；`test --project all` 也包含 ML，但不含 Docker 集成和客服 Next.js 构建。通常按改动选工程，不必全装全跑。
+`setup --project all` 会安装包括 ML 的所有工程，可能耗时并下载数 GB；当前 ML 锁定的 Torch 没有 Intel macOS wheel，因此 Intel Mac 不应使用 `all`，应逐项安装非 ML 工程，ML 另在受支持平台运行。`test --project all` 也包含 ML，但不含 Docker 集成和客服 Next.js 构建。通常按改动选工程，不必全装全跑。
 
 <details>
 <summary>需要完整应用时，显式启动而不是把它当成静态页面</summary>
@@ -254,29 +254,34 @@ CI 与本地共用 `tools/maintain.py`；矩阵由 `matrix --kind node` / `matri
 
 ### 4.2 SQLite 用备份 API 导出，并在新目录验证副本
 
-使用仓库中的标准库工具；源只读、WAL 中已提交的数据会一起备份，目标必须不存在、父目录必须已存在，创建权限为 0600，失败或超时会清理本次生成的目标：
+使用仓库中的标准库工具；源只读、WAL 中已提交的数据会一起备份，目标必须不存在、父目录必须已存在。工具先写同目录下的私有临时库，完整性检查与刷盘成功后才原子发布为 0600 的目标文件；不覆盖并发出现的目标：
 
 ```sh
 python3 tools/backup_sqlite.py /absolute/source/agent.db /absolute/encrypted-backup/agent.db
 python3 tools/backup_sqlite.py /absolute/encrypted-backup/agent.db /absolute/new-machine/agent.db
 ```
 
-第二条即恢复到新路径，不覆盖已有库。工具对目标执行 `PRAGMA integrity_check`；备份内容仍是个人数据，0600 不等于加密，应选择自己的加密备份目录。
+第二条即恢复到新路径，不覆盖已有库。工具对临时库执行 `PRAGMA integrity_check`；失败或超时清理本次临时目录，强制终止可能留下以 `.sqlite-backup-` 开头的临时目录，但不会把未完成库当成正式备份。目标文件系统须支持硬链接，不支持时命令失败而不退回覆盖写入。备份内容仍是个人数据，0600 不等于加密，应选择自己的加密备份目录。
 
 备份保存时同时记下源码 SHA、原数据库路径及使用的路径覆盖变量名，不记 key。新电脑先在空目录放回备份，设置对应数据库路径或放回默认目录，然后启动应用检查旧记录。不要把恢复库覆盖到已有数据上；客服重启需重新选择演示账号，不代表恢复失败。
 
-mini_cc 则先退出进程，备份实际 `MINI_CC_HOME` 整个目录，再在新机启动前恢复；不能只挑一个会话文件而遗漏任务、快照等关联状态。
+mini_cc 则先退出进程，备份实际 `MINI_CC_HOME` 整个目录，再在新机启动前恢复；不能只挑一个会话文件而遗漏任务、快照等关联状态。**两版会话按项目绝对路径的 slug 分目录**，换用户名或克隆位置后，仅恢复 home 仍会导致 `/resume` 看不到旧会话：
+
+1. 在旧机记下每个项目真实绝对路径与对应的 `projects/<slug>` 目录；保留完整原备份。
+2. 新机进入恢复后的项目目录，Python 版用 `python3 -c 'import pathlib,re; print(re.sub(r"[^A-Za-z0-9]", "-", str(pathlib.Path.cwd().resolve())))'` 得到新 slug；Node 版用 `node -e 'console.log(require("node:fs").realpathSync(".").replace(/[^A-Za-z0-9]/g, "-"))'`。两版在非 BMP 字符（如 emoji）上的替换数量不同，不能混用。
+3. 在恢复副本的 `MINI_CC_HOME/projects/` 下，将旧 slug 整个目录复制到不存在的新 slug 目录；包含 JSONL、tasks 和关联文件，不合并或覆盖已有目录。多个旧路径映射冲突时先停下核对。
+4. 在新项目运行 fake CLI，用 `/resume` 列出并恢复一条旧记录。目录映射不会改写记录中引用的旧绝对路径；旧文件快照与 rewind 不能在新路径上直接当成可安全执行的恢复操作。
 
 ### 4.3 platform 先决定保留历史还是重建实验
 
 只需要课程实验：在新机按本手册 `infra:up → demo → test:integration → eval` 重建即可，**这不恢复旧报告**。
 
-要保留历史：停止 API、worker、gateway 和所有写入实验，在仓库外的加密目录保存以下内容：
+要保留历史：先停止 API、worker、gateway、所有写入实验，以及可能写入共用对象存储的 Langfuse Web / worker；保持停写直到备份完成，在仓库外的加密目录保存以下内容：
 
-1. 用 `docker compose --env-file /dev/null -f code/interview-platform-node/compose.yaml exec -T postgres pg_dump -U agent_demo -d agent_platform -Fc` 导出应用库到备份文件；检查命令成功且文件非空。
-2. 导出同一时点的 `store-data` volume，保留 MinIO 对象数据；可按工程名及 volume 标签查询实际卷名，不凭电脑上的显示顺序猜测。
-3. 若还需 Langfuse 历史，另备份它的 PostgreSQL、ClickHouse、Redis 及共用对象存储，并记录镜像版本。仅备份应用 PostgreSQL 不能恢复追踪系统。
-4. 新机先启动匹配版本的空基础设施、不要跑 demo/seed；应用库使用容器内 `pg_restore --exit-on-error --no-owner -U agent_demo -d agent_platform` 从 stdin 恢复，再恢复对象卷。目标必须是空环境，有冲突先停止，不加清库选项硬覆盖。
+1. PostgreSQL 保持运行，用 `docker compose --project-name interview-platform-jd-training-local --env-file /dev/null -f code/interview-platform-node/compose.yaml exec -T postgres pg_dump -U agent_demo -d agent_platform -Fc` 导出应用库到备份文件；检查命令成功且文件非空。
+2. **停止 MinIO 的 `store` 服务后**，导出静止的 `store-data` volume，保留对象数据；可按工程名及 volume 标签查询实际卷名，不凭电脑上的显示顺序猜测。不能在 MinIO 运行时直接复制其物理卷；备份完成后再启动 `store` 与写入方。
+3. 若还需 Langfuse 历史，另按各组件的一致性备份方法保存 PostgreSQL、ClickHouse、Redis 及共用对象存储，并记录镜像版本。仅备份应用 PostgreSQL 不能恢复追踪系统，本手册不提供完整 Langfuse 灾备承诺。
+4. 新机创建匹配版本的空基础设施，保持所有写入方关闭，不跑 demo/seed。只启动 PostgreSQL，确认 TCP 就绪后用容器内 `pg_restore --exit-on-error --no-owner -U agent_demo -d agent_platform` 从 stdin 恢复应用库；**MinIO 保持停止时**将对象卷恢复到空目标卷，然后启动 `store`。目标必须是空环境，有冲突先停止，不加清库选项硬覆盖。
 5. 启动应用，读回一份原报告和对象并核对内容；再决定是否升级版本。
 
 卷枚举命令：
@@ -284,6 +289,40 @@ mini_cc 则先退出进程，备份实际 `MINI_CC_HOME` 整个目录，再在�
 ```sh
 docker volume ls --filter label=com.docker.compose.project=interview-platform-jd-training-local
 ```
+
+<details>
+<summary>物理对象卷导出与回填命令（只用于可信备份与空目标卷）</summary>
+
+先把 `BACKUP_DIR` 设为已有的个人加密目录绝对路径，把 `STORE_VOLUME` 设为按标签核对过的源卷名。停止所有写入方之后：
+
+```sh
+docker compose --project-name interview-platform-jd-training-local --env-file /dev/null -f code/interview-platform-node/compose.yaml stop store
+docker volume inspect "$STORE_VOLUME"
+(umask 077; set -C; docker run --rm --network none \
+  --mount "type=volume,src=$STORE_VOLUME,dst=/snapshot,readonly" \
+  --entrypoint tar postgres:16.13-alpine -C /snapshot -czf - . \
+  > "$BACKUP_DIR/store-data.tar.gz")
+test -s "$BACKUP_DIR/store-data.tar.gz"
+tar -tzf "$BACKUP_DIR/store-data.tar.gz"
+```
+
+逐条确认退出码为 0，不能只凭文件存在判定备份成功。备份内容来自受信任的自有卷；不要把陌生归档当成自己的备份导入。
+
+在新机创建但不启动 `store`：`docker compose --project-name interview-platform-jd-training-local --env-file /dev/null -f code/interview-platform-node/compose.yaml create store`；重新按标签查询新卷名，设为 `TARGET_STORE_VOLUME`，**不要沿用源机变量或对已有数据卷执行**：
+
+```sh
+docker volume inspect "$TARGET_STORE_VOLUME"
+docker run --rm -i --network none \
+  --mount "type=volume,src=$TARGET_STORE_VOLUME,dst=/snapshot" \
+  --entrypoint sh postgres:16.13-alpine -c \
+  'test -z "$(ls -A /snapshot)" && tar -xzf - -C /snapshot' \
+  < "$BACKUP_DIR/store-data.tar.gz"
+docker compose --project-name interview-platform-jd-training-local --env-file /dev/null -f code/interview-platform-node/compose.yaml up -d --wait store
+```
+
+回填失败时保留原备份并排查，不在半恢复卷上反复覆盖。以下自动演练验证的是 S3 逻辑恢复，不是这组物理卷命令，也不证明跨架构物理卷可迁移。
+
+</details>
 
 先验证机制，再操作旧历史：
 

@@ -20,6 +20,13 @@ class RecoveryTests(unittest.TestCase):
         self.assertTrue(first.startswith('kb-recovery-'))
         self.assertNotEqual(first, 'interview-platform-jd-training-local')
 
+    def test_postgres_health_checks_require_final_tcp_server(self):
+        compose = (ROOT / 'code/interview-platform-node/compose.yaml').read_text()
+        probes = [line for line in compose.splitlines() if 'pg_isready' in line]
+        self.assertEqual(len(probes), 2)
+        for probe in probes:
+            self.assertIn('pg_isready -h 127.0.0.1 ', probe)
+
     def test_clean_checkout_environment_has_no_old_home_or_provider_keys(self):
         spec = importlib.util.spec_from_file_location('rehearse_checkout', ROOT / 'tools/rehearse_checkout.py')
         module = importlib.util.module_from_spec(spec)
