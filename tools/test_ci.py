@@ -55,6 +55,19 @@ class CiTests(unittest.TestCase):
         self.assertIn('SUPPORT_OPENAI_MODEL:', tests)
         self.assertIn('npm run build --prefix code/ai-support-lab', tests)
 
+    def test_context_runtime_job_pins_cli_and_runs_separately(self):
+        import yaml
+        workflow = yaml.load((ROOT / '.github/workflows/tests.yml').read_text(), Loader=yaml.BaseLoader)
+        job = workflow['jobs']['context-runtime']
+        commands = '\n'.join(step.get('run', '') for step in job['steps'])
+        self.assertIn('tools/context-cli-version', commands)
+        self.assertIn('python3 tools/maintain.py test-context', commands)
+        self.assertEqual(workflow['permissions'], {'contents': 'read'})
+        self.assertLessEqual(int(job['timeout-minutes']), 10)
+        self.assertRegex((ROOT / 'tools/context-cli-version').read_text().strip(), r'^\d+\.\d+\.\d+$')
+        discover = workflow['jobs']['discover']['steps']
+        self.assertTrue(any(step.get('uses', '').startswith('astral-sh/setup-uv@') for step in discover))
+
     def test_strict_publish_check_rejects_missing_and_comment_only_rules(self):
         for rules in ('', '# only a comment\n'):
             with self.subTest(rules=rules), tempfile.TemporaryDirectory() as directory:

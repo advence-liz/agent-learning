@@ -15,7 +15,7 @@ description: 把本仓库中已有完整流程、源码和验证的 Demo 抽成�
 
    ```sh
    python3 tools/build_readme.py
-   python3 -m unittest discover -s tools -p 'test_*.py'
+   python3 tools/maintain.py test
    python3 tools/check_path.py
    tools/build_pages.sh
    ```

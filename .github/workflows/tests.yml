@@ -29,6 +29,19 @@ jobs:
           big=$(git ls-files -z | xargs -0 du -k 2>/dev/null | awk '$1 > 5120 {print $1 "KB\t" $2}')
           if [ -n "$big" ]; then echo "超过 5MB 的跟踪文件：" && echo "$big" && exit 1; fi
 
+  context-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Install pinned context CLI
+        run: npm install --global "@anthropic-ai/claude-code@$(<tools/context-cli-version)"
+      - name: Verify real CLI loading without a model
+        run: python3 tools/maintain.py test-context
+
   discover:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -40,6 +53,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version-file: .python-version
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: .site/uv.lock
       - name: Maintenance regression tests
         run: python3 tools/maintain.py test
       - id: matrix

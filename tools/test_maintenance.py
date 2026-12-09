@@ -260,12 +260,12 @@ class MaintenanceTests(unittest.TestCase):
             with self.subTest(rule=rule.name):
                 text = rule.read_text()
                 self.assertLessEqual(len(text.splitlines()), 40)
-                header = re.match(r'\A---\npaths: "([^"\n]+)"\nwhen: "([^"\n]+)"\n---\n', text)
-                self.assertIsNotNone(header)
+                from check_context import parse_rule
+                patterns, _ = parse_rule(text)
                 if rule.name == 'course-home.md':
                     stylesheet = ROOT / '.site/overrides/assets/stylesheets/course-preview.css'
-                    self.assertTrue(any(stylesheet in ROOT.glob(pattern) for pattern in header.group(1).split(',')))
-                for pattern in header.group(1).split(','):
+                    self.assertTrue(any(stylesheet in ROOT.glob(pattern) for pattern in patterns))
+                for pattern in patterns:
                     self.assertNotIn(pattern, ('*', '**', '**/*', '**/*.md'))
                     self.assertFalse(Path(pattern).is_absolute())
                     self.assertTrue(next(ROOT.glob(pattern), None), pattern)

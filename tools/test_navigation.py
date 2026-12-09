@@ -1,4 +1,4 @@
-"""目录按编号展示，推荐路线保留主线 / 选修分流。运行：python3 -m unittest discover -s tools -p 'test_*.py'"""
+"""目录按编号展示，推荐路线保留主线 / 选修分流。运行：python3 tools/maintain.py test"""
 import importlib.util
 import json
 from pathlib import Path

@@ -55,7 +55,7 @@ def setup(project):
 
 def test_project(project):
     if project == 'tools':
-        run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tools', '-p', 'test_*.py'])
+        run(['uv', 'run', '--project', str(ROOT / '.site'), '--frozen', 'python', '-m', 'unittest', 'discover', '-s', 'tools', '-p', 'test_*.py'])
         return
     path = projects()[project]
     if project == 'site':
@@ -168,12 +168,23 @@ def main(argv=None):
     sub.add_parser('check', help='维护测试、衔接、私有发布检查、全部课程图')
     sub.add_parser('build', help='要求私有规则，调用与 Pages 相同的构建脚本')
     sub.add_parser('verify-site', help='检查产物和搜索索引不包含项目维护内容')
+    sub.add_parser('test-context', help='真实 CLI 离线加载正负例，不评估模型选择')
+    item = sub.add_parser('audit-gates', help='只读回读 required checks、绕过与工作流触发条件')
+    item.add_argument('--repo', default='advence-liz/agent-learning')
+    item.add_argument('--branch', default='main')
     item = sub.add_parser('serve', help='仅在 loopback 预览已有静态产物')
     item.add_argument('--port', type=int, default=8001)
     args = parser.parse_args(argv)
     try:
         if args.command == 'verify-site':
             return verify_site()
+        if args.command == 'test-context':
+            run(['node', '--test', '--test-concurrency=1', 'tools/test_context_runtime.cjs'], timeout=600)
+            return 0
+        if args.command == 'audit-gates':
+            run(['uv', 'run', '--project', str(ROOT / '.site'), '--frozen', 'python',
+                 'tools/audit_gates.py', '--repo', args.repo, '--branch', args.branch], timeout=600)
+            return 0
         if args.command == 'matrix':
             manifest = 'package.json' if args.kind == 'node' else 'pyproject.toml'
             selected = sorted(name for name, path in projects().items() if name != 'site' and (path / manifest).is_file() and (args.include_ml or name != 'ml'))

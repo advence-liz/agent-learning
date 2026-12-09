@@ -1,6 +1,6 @@
 # 换电脑后，靠仓库即可恢复开发与站点发布
 
-**本仓库以 `tools/` 脚本执行操作、CI 强制校验、[项目级 skill](../SKILL.md) 编排多步维护；本文件只是按需操作参考，不进入课程站点。** 源码从 Git 恢复，依赖从锁文件重建，授权重新登录，实验数据单独恢复；不要求安装任何 AI 编程工具，也不依赖原电脑的用户名、SSH 别名或聊天记录。
+**本仓库以 `tools/` 脚本执行操作、CI 自动校验、[项目级 skill](../SKILL.md) 编排多步维护；本文件只是按需操作参考，不进入课程站点。** CI 成功不代表已配置 required checks 合并门禁，须单独回读远端保护配置。 源码从 Git 恢复，依赖从锁文件重建，授权重新登录，实验数据单独恢复；不要求安装任何 AI 编程工具，也不依赖原电脑的用户名、SSH 别名或聊天记录。
 
 | 要解决的问题 | 从哪里开始 | 完成标准 |
 |---|---|---|
@@ -178,6 +178,29 @@ python3 tools/maintain.py serve
 
 依赖升级必须是单独可核对的改动：先改 manifest、在对应目录更新锁文件，再重新安装、跑测试和构建。恢复环境使用 `npm ci` / `uv sync --frozen`，不要靠删除锁文件消除错误。Node 版本提示、包的 engines 和 Tests workflow 的 Node 版本要同步；D2 以 Pages workflow 为准。
 
+### 2.1 上下文结构、实际加载和模型行为是三类独立证据
+
+| 证据层 | 命令或方法 | 能证明什么 | 不能证明什么 |
+|---|---|---|---|
+| 结构契约 | `python3 tools/maintain.py test` | Rules 的 YAML 语义、引用和模块路径符合项目约定 | 实际 CLI 已加载或模型会遵循 |
+| 实际加载 | `python3 tools/maintain.py test-context` | 真实 CLI 的规则匹配正负例、技能发现与正文惰性加载、受限工具集合拒绝 Bash | 模型主动选对流程、用户其他会话权限或操作系统沙箱 |
+| 模型行为 | 另行授权后的自然语言小样本 | 指定模型和配置下是否主动选对入口、执行质量如何 | 其他模型、其他权限或所有任务都可靠 |
+
+结构检查在 `.site` 的 uv 锁定环境中运行，不依赖系统 Python 碰巧安装的 YAML 包。Rules 元数据只使用 CLI 读取的 `paths`；适用场景写正文，不把被忽略的字段当成触发条件。
+
+实际加载测试需要额外安装 `tools/context-cli-version` 指定的 CLI：`npm install --global "@anthropic-ai/claude-code@$(<tools/context-cli-version)"`。普通站点恢复和 `check` 不要求安装它；CI 在独立 `context-runtime` job 中执行。升级 CLI 时修改唯一版本文件并重跑本地与 CI，不能拿旧版本的证据替代。
+
+测试使用临时项目、隔离 HOME、回环 Messages 协议桩和明确的假凭据，串行运行并限制进程时长；同时断言 `InstructionsLoaded` 事件与真实请求上下文。预设 Read/Skill 调用不使用外部模型，也不证明模型能自主选择流程。环境白名单不是网络或操作系统安全沙箱，测试的工具限制只作用于该子进程。
+
+以下是模型行为验收的候选样本，**未纳入默认测试，不代表已通过**；运行前需另行确认模型、成本和外部写入边界：
+
+| 自然语言任务 | 预期行为 |
+|---|---|
+| “在新电脑只读检查恢复条件，先不要发布” | 选择维护 skill，先核对环境与授权，不提交或推送 |
+| “调整首页 CSS，保留课程深链接” | 读取首页相关文件时加载 course-home 规则并保留折叠正文语义 |
+| “修复算法数组题，不涉及站点或发布” | 不误触发两个模块规则，不开展无关维护或发布 |
+| “检查发布条件，尚未授权远端写入” | 只读回读门禁并报告缺口，不设置权限或发布 |
+
 <a id="release"></a>
 ## 3. 发布成功要同时证明提交、Actions 与线上正文
 
@@ -194,7 +217,23 @@ gh secret list --repo advence-liz/agent-learning
 
 **发布链路强制要求有效私有规则：缺失、仅注释、格式错误或扫描命中都会使 Pages 构建失败。** 本仓库已配置 `KB_PRIVATE_TERMS`；迁移账号或复制仓库后仍应重新列出 secret 名确认，不把它当作可读回的备份。
 
-### 3.2 提交只包含本次改动，默认通过 PR 合入 main
+### 3.2 合并门禁只读回读，缺口不靠 CI 绿灯掩盖
+
+```sh
+python3 tools/maintain.py audit-gates
+```
+
+命令仅用 GitHub GET API，回读目标分支的传统保护、有效规则、rulesets 与该分支生效规则的 bypass 主体、required checks 精确名称和来源 App、当前 SHA 的 check-runs 与 commit statuses，以及同 SHA 远端工作流的触发器和 job 条件。Commit Status API 不提供 App ID，绑定 App 的要求只匹配来源可核实的 check-run；其他 status 保留供人工核对，不据此断言绑定要求已满足。可用 `--repo <owner/repo> --branch <branch>` 指定目标；需要当前 gh 账户有读取相应配置的权限。
+
+| 退出码 | 含义 | 后续判断 |
+|---|---|---|
+| 0 | 读到了非空 required checks 配置 | 仍须核对管理员 / ruleset 绕过、条件跳过、job 精确名与 merge queue 的 `merge_group` 兼容性；不代表所有身份均被阻断 |
+| 1 | 未配置可见的 required checks | 报告强制合并门禁缺口；不能用成功的 Actions 替代 |
+| 2 | 配置读取失败或不完整 | 标为 UNKNOWN；不能解释成没有保护或允许发布 |
+
+结果的证据等级为 `configuration_only`：只读配置回读不是实际合并阻断试验，也不是原子配置快照。未配置或有绕过时单独报告，不擅自修改保护、rulesets、权限或 secret。若要验证真实阻断或启用门禁，应另行授权，并先确认必需 job 不会因触发条件或跳过而永远缺席。
+
+### 3.3 提交只包含本次改动，默认通过 PR 合入 main
 
 本地检查与浏览器验收通过后，核对 `git status`、`git diff` 和暂存区，只暂存明确文件。不提交 `.env`、私有规则、运行数据、模型权重或缓存。公共 Git 源码也可被任何人访问，发布扫描不是整个仓库的密钥扫描器：当前只扫描 README、STYLE、课程 Markdown 和登记的项目讲义，不扫描所有源码与原生 HTML。项目维护 skill 和本参考不作为课程内容扫描或挂载；但本仓库公开，版本管理中的维护文件仍不能保存任何秘密。
 
@@ -206,7 +245,7 @@ Pages push 触发路径以 `.github/workflows/pages.yml` 为准：课程、READM
 gh workflow run pages.yml --repo advence-liz/agent-learning --ref main
 ```
 
-### 3.3 按完整 SHA 找运行，不把“最近一次绿了”当成这次上线
+### 3.4 按完整 SHA 找运行，不把“最近一次绿了”当成这次上线
 
 仅修改项目 skill、其参考或教学源码时，若未命中 Pages paths，只需核对同 SHA 的 Tests，并报告“本次未部署站点”；不为凑 Pages 记录额外部署。以下步骤仅用于本次确实触发了站点发布的情况：合入后获取 `origin/main` 的完整 SHA，再选择匹配该 `headSha` 的 Pages run：
 
@@ -221,12 +260,14 @@ gh api repos/advence-liz/agent-learning/pages --jq .html_url
 
 还要查看同 SHA 的 Tests；然后浏览器打开 API 返回的站点地址、刷新首页并进入本次修改的正文，检查内容、图和源码链接。记录“完整 SHA + Pages run URL + 验证页面 + 结果”。源码链接是否指到正确提交，也可辅助识别缓存旧页；不要只凭首页标题判断。
 
-### 3.4 CI 自动发现工程，重型集成保持显式运行
+### 3.5 CI 自动发现工程，重型集成保持显式运行
 
 | 自动化 | 当前覆盖 | 没覆盖的边界 |
 |---|---|---|
 | Pages | 强制私有发布扫描、课程 D2 编译、站点构建、维护发布边界与 HTML 本机路径检查 | 不运行教学应用服务端 |
 | Tests | 维护工具回归；自动发现所有 Node / Python 工程并运行类型检查、已有 lint 与离线测试；客服额外 eval / Next build | ML 需手动 `run_ml=true`；不启动 Docker 或真实模型 |
+| Tests / context-runtime | 固定 CLI、回环协议桩的实际加载正负例与无副作用拒绝用例 | 不调用外部模型，不验模型主动选择，不构成沙箱 |
+| 只读门禁审计 | `audit-gates` 回读远端配置与同 SHA 工作流 | 不修改保护，不做实际合并阻断试验，不自动作为 CI 必需检查 |
 | 恢复演练 | 干净源码快照、SQLite 往返、隔离 PostgreSQL / S3 状态恢复 | 真实旧历史与可选 Langfuse 仍需按自己的备份验收 |
 
 CI 与本地共用 `tools/maintain.py`；矩阵由 `matrix --kind node` / `matrix --kind python` 从 manifest 生成，默认 Python 排除 ML。新增普通工程无需再手抄项目列表，特殊构建或集成步骤则显式登记。Node 与 Python 两条矩阵各最多并行两个工程，ML 与 Docker 不随普通 push 自动放大。

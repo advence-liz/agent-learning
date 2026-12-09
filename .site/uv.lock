@@ -240,6 +240,7 @@ dependencies = [
     { name = "mkdocs" },
     { name = "mkdocs-d2-plugin" },
     { name = "mkdocs-material" },
+    { name = "pyyaml" },
 ]
 
 [package.metadata]
@@ -248,6 +249,7 @@ requires-dist = [
     { name = "mkdocs", specifier = ">=1.6,<2" },
     { name = "mkdocs-d2-plugin", specifier = ">=1.6" },
     { name = "mkdocs-material", specifier = ">=9.6" },
+    { name = "pyyaml", specifier = ">=6,<7" },
 ]
 
 [[package]]
