@@ -48,6 +48,9 @@ def main():
         skill = checkout / '.claude/skills/project-maintenance'
         assert (skill / 'SKILL.md').is_file()
         assert (skill / 'references/operations.md').is_file()
+        assert (checkout / 'CLAUDE.md').is_file()
+        for name in ('course-home.md', 'paired-examples.md'):
+            assert (checkout / '.claude/rules' / name).is_file()
         assert not (checkout / 'MAINTAINING.md').exists()
         run([sys.executable, 'tools/maintain.py', 'verify-site'], cwd=checkout, env=env)
         print(f'PASS clean recovery: {commit}; empty HOME/cache, path containing spaces, full site and offline example')

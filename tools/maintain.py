@@ -1,5 +1,6 @@
 """仓库维护入口；只做显式选择的本地操作，不提交、不推送、不调用真实模型。"""
 import argparse
+from html.parser import HTMLParser
 import json
 import os
 import re
@@ -8,6 +9,7 @@ import shutil
 import signal
 import subprocess
 import sys
+from urllib.parse import urljoin, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -100,6 +102,21 @@ def doctor(project):
     return int(failed)
 
 
+class PublishedLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.hrefs = []
+        self.canonical = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == 'a':
+            self.hrefs.extend(value for name, value in attrs if name == 'href' and value)
+        elif tag == 'link':
+            attributes = dict(attrs)
+            if attributes.get('rel') == 'canonical':
+                self.canonical = attributes.get('href')
+
+
 def verify_site():
     build = ROOT / '.site/build'
     if not (build / 'index.html').is_file():
@@ -108,14 +125,30 @@ def verify_site():
         r'(?<![\w.-])(?:MAINTAINING\.(?:html|md)|tools/maintain\.py)(?![\w./-])'
         r'|\.claude/skills/project-maintenance(?![\w.-])|<!-- project-maintenance:'
     )
+    home = PublishedLinks()
+    home.feed((build / 'index.html').read_text(encoding='utf-8'))
+    site_url = (os.environ.get('KB_SITE_URL') or 'http://localhost/').rstrip('/') + '/'
+    if home.canonical:
+        site_url = urljoin(home.canonical, './')
+    context_urls = {urlsplit(urljoin(site_url, name)) for name in ('CLAUDE.md', 'CLAUDE.html')}
     for path in build.rglob('*'):
         relative = path.relative_to(build)
-        if '.claude' in relative.parts or path.stem == 'MAINTAINING' or 'project-maintenance' in relative.parts:
+        if ('.claude' in relative.parts or path.stem == 'MAINTAINING'
+                or 'project-maintenance' in relative.parts
+                or relative.as_posix() in ('CLAUDE.md', 'CLAUDE.html')):
             raise ValueError('项目维护文件混入站点：' + str(relative))
         if path.is_file() and path.suffix in ('.html', '.json', '.md'):
             text = path.read_text(encoding='utf-8')
             if maintenance.search(text):
                 raise ValueError('项目维护入口混入站点正文或搜索索引：' + str(relative))
+            if path.suffix == '.html':
+                links = PublishedLinks()
+                links.feed(text)
+                page_url = urljoin(site_url, relative.as_posix())
+                for href in links.hrefs:
+                    target = urlsplit(urljoin(page_url, href))._replace(query='', fragment='')
+                    if target in context_urls:
+                        raise ValueError('项目上下文入口混入站点链接：' + str(relative))
     print('OK 项目维护内容未进入站点产物或搜索索引')
     return 0
 

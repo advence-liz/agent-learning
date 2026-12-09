@@ -3,6 +3,7 @@ import importlib.util
 import io
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -83,6 +84,7 @@ class MaintenanceTests(unittest.TestCase):
         import check_publish
         scanned = set(check_publish.files())
         self.assertNotIn(str(ROOT / 'MAINTAINING.md'), scanned)
+        self.assertNotIn(str(ROOT / 'CLAUDE.md'), scanned)
         self.assertFalse(any('.claude' in Path(path).relative_to(ROOT).parts for path in scanned))
         self.assertFalse((ROOT / 'MAINTAINING.md').exists())
         template = (ROOT / '.site/overrides/partials/course-home.html').read_text()
@@ -150,6 +152,11 @@ class MaintenanceTests(unittest.TestCase):
                 legacy.write_text('private maintenance')
                 self.assertEqual(module.main(['verify-site']), 1)
                 legacy.unlink()
+                for name in ('CLAUDE.html', 'CLAUDE.md'):
+                    artifact = build / name
+                    artifact.write_text('project routing')
+                    self.assertEqual(module.main(['verify-site']), 1)
+                    artifact.unlink()
                 for link in ('.claude/skills/project-maintenance/SKILL.md',
                              '.claude/skills/project-maintenance/', '[维护](MAINTAINING.md)',
                              'tools/maintain.py'):
@@ -175,6 +182,47 @@ class MaintenanceTests(unittest.TestCase):
             with patch.object(module, 'ROOT', root), redirect_stderr(io.StringIO()):
                 self.assertEqual(module.main(['verify-site']), 0)
 
+    def test_site_boundary_rejects_root_context_links_without_artifacts(self):
+        module = self.load_module()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            build = root / '.site/build'
+            build.mkdir(parents=True)
+            (root / 'code').mkdir()
+            index = build / 'index.html'
+            nested = build / 'course/index.html'
+            nested.parent.mkdir()
+            site_url = 'https://example.org/course/'
+            with patch.object(module, 'ROOT', root), patch.dict(os.environ, {'KB_SITE_URL': site_url}), redirect_stderr(io.StringIO()):
+                for page, href in ((index, 'CLAUDE.md'), (index, './CLAUDE.html#intro'),
+                                   (nested, '../CLAUDE.md?view=1'),
+                                   (nested, '/course/CLAUDE.html'),
+                                   (nested, site_url + 'CLAUDE.md')):
+                    with self.subTest(page=page.name, href=href):
+                        index.write_text('course')
+                        nested.write_text('course')
+                        page.write_text(f'<a href="{href}">routing</a>')
+                        self.assertEqual(module.main(['verify-site']), 1)
+                index.write_text('课程介绍 CLAUDE.md 和 CLAUDE.html；&lt;a href="CLAUDE.md"&gt;示例')
+                nested.write_text('<a href="examples/CLAUDE.md">example</a>'
+                                  '<a href="https://github.com/owner/repo/blob/main/CLAUDE.md">source</a>')
+                self.assertEqual(module.main(['verify-site']), 0)
+
+    def test_site_boundary_uses_built_home_canonical_without_environment(self):
+        module = self.load_module()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            build = root / '.site/build'
+            build.mkdir(parents=True)
+            (root / 'code').mkdir()
+            for canonical in ('https://example.org/course/', 'https://example.org/course/index.html'):
+                for environment in ('', 'https://stale.example.org/old/'):
+                    with self.subTest(canonical=canonical, environment=environment):
+                        (build / 'index.html').write_text(f'<link rel="canonical" href="{canonical}">'
+                                                        '<a href="/course/CLAUDE.html">routing</a>')
+                        with patch.object(module, 'ROOT', root), patch.dict(os.environ, {'KB_SITE_URL': environment}), redirect_stderr(io.StringIO()):
+                            self.assertEqual(module.main(['verify-site']), 1)
+
     def test_site_boundary_rejects_private_directories_and_missing_build(self):
         module = self.load_module()
         with tempfile.TemporaryDirectory() as directory:
@@ -187,6 +235,52 @@ class MaintenanceTests(unittest.TestCase):
                 (build / 'index.html').write_text('course')
                 (build / '.claude').mkdir()
                 self.assertEqual(module.main(['verify-site']), 1)
+
+    def test_project_context_routes_to_checkout_local_workflows(self):
+        text = (ROOT / 'CLAUDE.md').read_text()
+        self.assertLessEqual(len(text.splitlines()), 40)
+        self.assertNotRegex(text, r'(?m)^\s*@')
+        for skill in ('project-maintenance', 'extract-hands-on-project'):
+            self.assertIn(f'.claude/skills/{skill}/SKILL.md', text)
+        links = re.findall(r'\]\(([^)#]+)(?:#[^)]*)?\)', text)
+        self.assertTrue(links)
+        for link in links:
+            with self.subTest(link=link):
+                self.assertFalse(Path(link).is_absolute())
+                self.assertNotIn('://', link)
+                self.assertTrue((ROOT / link).exists())
+        self.assertNotIn('/Users/', text)
+        self.assertNotIn('~/.claude/', text)
+        self.assertNotRegex(text, r'(?m)^```(?:sh|bash)')
+
+    def test_project_rules_are_scoped_references_not_workflows(self):
+        rules = sorted((ROOT / '.claude/rules').glob('*.md'))
+        self.assertTrue(rules, '缺少按模块加载的项目规则')
+        for rule in rules:
+            with self.subTest(rule=rule.name):
+                text = rule.read_text()
+                self.assertLessEqual(len(text.splitlines()), 40)
+                header = re.match(r'\A---\npaths: "([^"\n]+)"\nwhen: "([^"\n]+)"\n---\n', text)
+                self.assertIsNotNone(header)
+                if rule.name == 'course-home.md':
+                    stylesheet = ROOT / '.site/overrides/assets/stylesheets/course-preview.css'
+                    self.assertTrue(any(stylesheet in ROOT.glob(pattern) for pattern in header.group(1).split(',')))
+                for pattern in header.group(1).split(','):
+                    self.assertNotIn(pattern, ('*', '**', '**/*', '**/*.md'))
+                    self.assertFalse(Path(pattern).is_absolute())
+                    self.assertTrue(next(ROOT.glob(pattern), None), pattern)
+                self.assertNotRegex(text, r'(?m)^\s*@|^\d+\. |^```(?:sh|bash)')
+                self.assertNotIn('/Users/', text)
+                self.assertNotIn('~/.claude/', text)
+                for link, fragment in re.findall(r'\]\(([^)#]+)(?:#([^)]*))?\)', text):
+                    target = rule.parent / link
+                    self.assertTrue(target.exists(), link)
+                    if fragment:
+                        content = target.read_text()
+                        headings = re.findall(r'(?m)^#{1,6} (.+)$', content)
+                        anchors = [re.sub(r'[^\w -]', '', heading.lower()).replace(' ', '-') for heading in headings]
+                        anchors += re.findall(r'<a id="([^"]+)"', content)
+                        self.assertIn(fragment, anchors, link)
 
     def test_project_skill_and_references_are_checkout_local(self):
         skill = ROOT / '.claude/skills/project-maintenance/SKILL.md'
