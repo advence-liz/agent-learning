@@ -16,6 +16,7 @@ cur = json.load(open(os.path.join(ROOT, 'curriculum.json')))
 os.makedirs(DOCS, exist_ok=True)
 links = {p: os.path.join(ROOT, p) for p in dict.fromkeys(c['part'] for c in cur)}
 links['index.md'] = os.path.join(ROOT, 'README.md')
+links['MAINTAINING.md'] = os.path.join(ROOT, 'MAINTAINING.md')
 links['stylesheets'] = os.path.join(SITE, 'stylesheets')
 links.update((path, os.path.join(ROOT, path)) for path in PROJECT_DOC_DIRS)
 for name, target in links.items():

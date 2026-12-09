@@ -1,0 +1,165 @@
+"""仓库维护入口；只做显式选择的本地操作，不提交、不推送、不调用真实模型。"""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def projects():
+    result = {'site': ROOT / '.site'}
+    for path in sorted((ROOT / 'code').iterdir()):
+        if (path / 'package.json').is_file() or (path / 'pyproject.toml').is_file():
+            result[path.name] = path
+    return result
+
+
+def run(command, *, cwd=ROOT, env=None, timeout=1800):
+    print('+ ' + ' '.join(map(str, command)), flush=True)
+    with subprocess.Popen(command, cwd=cwd, env=env, start_new_session=True) as process:
+        try:
+            code = process.wait(timeout=timeout)
+        except (subprocess.TimeoutExpired, KeyboardInterrupt):
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait()
+            raise
+        if code:
+            raise subprocess.CalledProcessError(code, command)
+
+
+def has_private_rules():
+    path = ROOT / 'publish/private-terms.txt'
+    text = path.read_text(encoding='utf-8') if path.is_file() else ''
+    text += '\n' + os.environ.get('KB_PRIVATE_TERMS', '')
+    return any(line.strip() and not line.lstrip().startswith('#') for line in text.splitlines())
+
+
+def setup(project):
+    path = projects()[project]
+    command = ['npm', 'ci'] if (path / 'package.json').is_file() else ['uv', 'sync', '--frozen']
+    run(command, cwd=path)
+    if project == 'site':
+        run([sys.executable, 'tools/build_site.py'])
+
+
+def test_project(project):
+    if project == 'tools':
+        run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tools', '-p', 'test_*.py'])
+        return
+    path = projects()[project]
+    if project == 'site':
+        raise ValueError('站点请用 check 和 build；没有单独的 site 测试。')
+    if (path / 'package.json').is_file():
+        scripts = json.loads((path / 'package.json').read_text())['scripts']
+        env = dict(os.environ)
+        env['SUPPORT_OPENAI_MODEL'] = ''
+        for script in ('typecheck', 'lint', 'test'):
+            if script in scripts:
+                command = ['npm', 'test'] if script == 'test' else ['npm', 'run', script]
+                run(command, cwd=path, env=env)
+    else:
+        run(['uv', 'run', '--frozen', 'pytest', '-q'], cwd=path)
+        if project == 'agent':
+            run(['uv', 'run', '--frozen', 'python', '-m', 'unittest', 'discover', '-s', 'http_analyzer/tests'], cwd=path)
+
+
+def doctor(project):
+    paths = list(projects().values()) if project == 'all' else [projects()[project]]
+    node_needed = any((path / 'package.json').is_file() for path in paths)
+    python_needed = any((path / 'pyproject.toml').is_file() for path in paths)
+    required = ['git'] + (['uv'] if python_needed else []) + (['node', 'npm'] if node_needed else [])
+    if project in ('site', 'all'):
+        required.append('d2')
+    failed = False
+    for tool in required:
+        found = shutil.which(tool)
+        print(f'{"OK" if found else "MISSING"} {tool}: {found or "请按 MAINTAINING.md 安装"}')
+        failed |= not bool(found)
+    if node_needed and shutil.which('node'):
+        version = subprocess.check_output(['node', '--version'], text=True, timeout=10).strip()
+        supported = int(version.lstrip('v').split('.')[0]) >= 24
+        print(f'{"OK" if supported else "FAIL"} Node {version}，基线为 24')
+        failed |= not supported
+    if project in ('site', 'all'):
+        present = has_private_rules()
+        print(f'{"OK" if present else "MISSING"} 私有发布规则（只检查存在性，不显示内容）')
+        failed |= not present
+        print('INFO d2 基线版本见 .github/workflows/pages.yml；Python 由 uv 按锁文件恢复。')
+    if project in ('interview-platform-node', 'all'):
+        print('INFO Docker Compose 仅完整 platform 集成实验需要；本命令不启动容器。')
+    print('INFO 本地体检不验证 GitHub 写权限、CI 配置或线上状态；见维护手册的发布验收。')
+    return int(failed)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest='command', required=True)
+    names = list(projects())
+    for name in ('doctor', 'setup'):
+        item = sub.add_parser(name)
+        item.add_argument('--project', choices=names + ['all'], default='site')
+    item = sub.add_parser('test')
+    item.add_argument('--project', choices=['tools'] + [name for name in names if name != 'site'] + ['all'], default='tools')
+    item = sub.add_parser('matrix', help='按工程 manifest 生成 CI 矩阵')
+    item.add_argument('--kind', choices=['node', 'python'], required=True)
+    item.add_argument('--include-ml', action='store_true')
+    sub.add_parser('check', help='维护测试、衔接、私有发布检查、全部课程图')
+    sub.add_parser('build', help='要求私有规则，调用与 Pages 相同的构建脚本')
+    item = sub.add_parser('serve', help='仅在 loopback 预览已有静态产物')
+    item.add_argument('--port', type=int, default=8001)
+    args = parser.parse_args(argv)
+    try:
+        if args.command == 'matrix':
+            manifest = 'package.json' if args.kind == 'node' else 'pyproject.toml'
+            selected = sorted(name for name, path in projects().items() if name != 'site' and (path / manifest).is_file() and (args.include_ml or name != 'ml'))
+            print(json.dumps({'project': selected}))
+            return 0
+        if args.command == 'doctor':
+            return doctor(args.project)
+        if args.command == 'setup':
+            for project in names if args.project == 'all' else [args.project]:
+                setup(project)
+        elif args.command == 'test':
+            selected = ['tools'] + [name for name in names if name != 'site'] if args.project == 'all' else [args.project]
+            for project in selected:
+                test_project(project)
+        elif args.command in ('check', 'build'):
+            if not has_private_rules():
+                print('FAIL 缺少私有发布规则。恢复 publish/private-terms.txt 或注入 KB_PRIVATE_TERMS；不要用跳过检查冒充可发布。', file=sys.stderr)
+                return 1
+            if args.command == 'check':
+                test_project('tools')
+                for script in ('check_path.py', 'check_publish.py', 'check_diagrams.py'):
+                    run([sys.executable, 'tools/' + script])
+            else:
+                env = dict(os.environ)
+                env.setdefault('KB_REPO_URL', 'https://github.com/advence-liz/agent-learning')
+                run(['bash', 'tools/build_pages.sh'], env=env)
+        elif args.command == 'serve':
+            if not (ROOT / '.site/build/index.html').is_file():
+                print('FAIL 请先运行 python3 tools/maintain.py build。', file=sys.stderr)
+                return 1
+            run([sys.executable, '-m', 'http.server', str(args.port), '--bind', '127.0.0.1', '--directory', str(ROOT / '.site/build')])
+    except (FileNotFoundError, ValueError) as error:
+        print(f'FAIL {error}', file=sys.stderr)
+        return 1
+    except subprocess.CalledProcessError as error:
+        return error.returncode
+    except subprocess.TimeoutExpired:
+        print('FAIL 单步超过 1800 秒，已停止；请检查该步骤的依赖、网络或进程。', file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

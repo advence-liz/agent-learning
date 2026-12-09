@@ -345,6 +345,8 @@ Agent 相关测试使用离线 fake 模型；算法示例和测试不使用模�
 
 ## 维护
 
+**换电脑、开发、发布和故障恢复统一看 [维护手册](MAINTAINING.md)**；本地入口为 `python3 tools/maintain.py --help`，不依赖个人 AI 工具或历史聊天记录。
+
 - 网页版预览：`cd .site && uv run mkdocs serve`，打开 http://127.0.0.1:8000（导航按 `curriculum.json` 自动生成，新章节写出来刷新就有；新增**部分目录**时先跑 `python3 tools/build_site.py`）
 - 章节清单的唯一来源是 `curriculum.json`，「部分」的顺序、标题、简介在 `tools/parts.py`；改完重跑 `python3 tools/build_readme.py`，再跑 `python3 tools/check_path.py` 检查章间衔接
 - 写作规范：`STYLE.md`

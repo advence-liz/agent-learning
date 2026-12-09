@@ -12,6 +12,10 @@ on:
     paths:
       - 'p*-*/**'
       - 'README.md'
+      - 'MAINTAINING.md'
+      - 'STYLE.md'
+      - '.python-version'
+      - '.node-version'
       - 'curriculum.json'
       - 'code/*/docs/**'
       - 'publish/**'
@@ -37,6 +41,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
@@ -59,7 +67,7 @@ jobs:
           KB_REPO_URL: ${{ github.server_url }}/${{ github.repository }}
           KB_REPO_REF: ${{ github.sha }}
           KB_SITE_URL: ${{ steps.pages.outputs.base_url }}/
-          # 公司名等私有检查规则，格式同 publish/private-terms.txt；没配就只跑公开规则
+          # 私有规则缺失、无效或命中时构建失败。
           KB_PRIVATE_TERMS: ${{ secrets.KB_PRIVATE_TERMS }}
         run: tools/build_pages.sh
 

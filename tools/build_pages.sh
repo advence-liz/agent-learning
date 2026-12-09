@@ -17,7 +17,7 @@ export KB_REPO_URL KB_REPO_REF KB_SITE_URL
 
 if [[ "${1:-}" != "--skip-check" ]]; then
   echo "== 发布检查"
-  python3 tools/check_publish.py
+  python3 tools/check_publish.py --require-private-rules
 fi
 
 echo "== 图检查（d2 能编译、不再有 mermaid）"
@@ -30,7 +30,8 @@ echo "== 构建"
 cd .site
 uv sync --frozen -q
 rm -rf build
-uv run --frozen mkdocs build 2>&1 | grep -vE "is not found among documentation files" || true
+# 过滤后的空日志可以成功，但 MkDocs 的失败必须沿 pipefail 传出。
+uv run --frozen mkdocs build 2>&1 | { grep -vE "is not found among documentation files" || test "$?" -eq 1; }
 test -f build/index.html
 
 echo "== 产物自检"

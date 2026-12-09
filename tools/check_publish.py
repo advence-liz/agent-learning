@@ -55,15 +55,21 @@ def private_rules():
     """
     lines = []
     if os.path.exists(PRIVATE_FILE):
-        lines += open(PRIVATE_FILE, encoding='utf-8').read().splitlines()
+        with open(PRIVATE_FILE, encoding='utf-8') as source:
+            lines += source.read().splitlines()
     lines += os.environ.get('KB_PRIVATE_TERMS', '').splitlines()
+    count = 0
     for line in lines:
         line = line.strip()
         if not line or line.startswith('#'):
             continue
         level, name, rx = line.split(None, 2)
+        if level not in ('BLOCK', 'REVIEW'):
+            raise ValueError('无效的规则级别')
+        re.compile(rx)
         (BLOCK if level == 'BLOCK' else REVIEW)[name] = rx
-    return len(lines)
+        count += 1
+    return count
 
 
 # local-paths 在发布构建时会被 .site/hooks.py 自动改写成 `~`，所以默认就放行
@@ -73,6 +79,7 @@ AUTO_REWRITTEN = {'local-paths'}
 def files():
     yield os.path.join(ROOT, 'README.md')
     yield os.path.join(ROOT, 'STYLE.md')
+    yield os.path.join(ROOT, 'MAINTAINING.md')
     for d in (*ORDER, *PROJECT_DOC_DIRS):
         base = os.path.join(ROOT, d)
         for dirpath, _, names in os.walk(base):
@@ -110,8 +117,16 @@ def scan():
 
 def main():
     verbose = '--verbose' in sys.argv
-    if not private_rules():
-        print('⚠️  没有加载私有规则（publish/private-terms.txt / KB_PRIVATE_TERMS），公司名等内部词不会被检查\n')
+    try:
+        loaded = private_rules()
+    except (ValueError, re.error):
+        print('私有发布规则无效，请在本地检查级别、字段数量和正则语法。')
+        return 1
+    if not loaded:
+        if '--require-private-rules' in sys.argv:
+            print('缺少私有发布规则，拒绝发布。请配置 KB_PRIVATE_TERMS 或恢复本地私有词表。')
+            return 1
+        print('没有加载私有规则，仅检查公开规则；该结果不能作为发布验收。\n')
     allow = load_allow() | AUTO_REWRITTEN
     unknown = allow - set(REVIEW) - AUTO_REWRITTEN
     hits = scan()

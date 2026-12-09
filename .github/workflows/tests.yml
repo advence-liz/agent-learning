@@ -1,5 +1,3 @@
-# 跑配套代码的离线测试（全部用 fake 模型，不需要 API key）。
-# code/ml 依赖 torch，在 Linux 上会拉 CUDA 版（数 GB），默认不跑；需要时手动触发并勾选 run_ml。
 name: Tests
 
 on:
@@ -21,7 +19,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # 防止模型权重、缓存之类的大文件被误提交（HuggingFace 缓存的 blob 没有扩展名，.gitignore 容易漏）
   large-files:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -32,57 +29,84 @@ jobs:
           big=$(git ls-files -z | xargs -0 du -k 2>/dev/null | awk '$1 > 5120 {print $1 "KB\t" $2}')
           if [ -n "$big" ]; then echo "超过 5MB 的跟踪文件：" && echo "$big" && exit 1; fi
 
-  test:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      node: ${{ steps.matrix.outputs.node }}
+      python: ${{ steps.matrix.outputs.python }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - name: Maintenance regression tests
+        run: python3 tools/maintain.py test
+      - id: matrix
+        env:
+          RUN_ML: ${{ inputs.run_ml || false }}
+        run: |
+          printf 'node=%s\n' "$(python3 tools/maintain.py matrix --kind node)" >> "$GITHUB_OUTPUT"
+          if [ "$RUN_ML" = true ]; then
+            python_matrix=$(python3 tools/maintain.py matrix --kind python --include-ml)
+          else
+            python_matrix=$(python3 tools/maintain.py matrix --kind python)
+          fi
+          printf 'python=%s\n' "$python_matrix" >> "$GITHUB_OUTPUT"
+
+  test-python:
+    needs: discover
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix:
-        project: [agent, mini_cc, ml]
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.discover.outputs.python) }}
     steps:
       - uses: actions/checkout@v4
-        if: matrix.project != 'ml' || inputs.run_ml
-
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
       - uses: astral-sh/setup-uv@v6
-        if: matrix.project != 'ml' || inputs.run_ml
         with:
           enable-cache: true
           cache-dependency-glob: code/${{ matrix.project }}/uv.lock
-
-      - name: pytest
-        if: matrix.project != 'ml' || inputs.run_ml
-        working-directory: code/${{ matrix.project }}
+      - name: Install and run offline tests
+        env:
+          PROJECT: ${{ matrix.project }}
         run: |
-          uv sync --frozen
-          uv run --frozen pytest -q
+          python3 tools/maintain.py setup --project "$PROJECT"
+          python3 tools/maintain.py test --project "$PROJECT"
 
-      - name: unittest (http_analyzer)
-        if: matrix.project == 'agent'
-        working-directory: code/agent
-        run: uv run --frozen python -m unittest discover -s http_analyzer/tests
-
-  # Node 版（TypeScript）：Node 24 直接跑 .ts，tsc 只做类型检查
   test-node:
+    needs: discover
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    env:
+      SUPPORT_OPENAI_MODEL: ''
+      NEXT_TELEMETRY_DISABLED: '1'
     strategy:
       fail-fast: false
-      matrix:
-        project: [agent-node, mini_cc-node, algorithm-node]
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.discover.outputs.node) }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .node-version
           cache: npm
           cache-dependency-path: code/${{ matrix.project }}/package-lock.json
-      - name: typecheck + test
-        working-directory: code/${{ matrix.project }}
+      - name: Install, typecheck, lint and offline tests
+        env:
+          PROJECT: ${{ matrix.project }}
         run: |
-          npm ci
-          npm run typecheck
-          npm test
-      - name: lint
-        if: matrix.project == 'algorithm-node'
-        working-directory: code/${{ matrix.project }}
-        run: npm run lint
+          python3 tools/maintain.py setup --project "$PROJECT"
+          python3 tools/maintain.py test --project "$PROJECT"
+      - name: Customer support evaluation and build
+        if: matrix.project == 'ai-support-lab'
+        run: |
+          npm run eval --prefix code/ai-support-lab
+          npm run build --prefix code/ai-support-lab
