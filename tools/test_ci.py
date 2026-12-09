@@ -40,11 +40,13 @@ class CiTests(unittest.TestCase):
                 expected = sorted(path.parent.name for path in (ROOT / 'code').glob('*/pyproject.toml') if include_ml or path.parent.name != 'ml')
                 self.assertEqual(json.loads(output.getvalue()), {'project': expected})
 
-    def test_workflows_follow_runtime_files_and_include_handbook(self):
+    def test_workflows_keep_maintenance_in_tests_not_page_inputs(self):
         pages = (ROOT / '.github/workflows/pages.yml').read_text()
         tests = (ROOT / '.github/workflows/tests.yml').read_text()
-        for path in ('MAINTAINING.md', '.python-version'):
-            self.assertIn("'" + path + "'", pages)
+        self.assertIn("'.python-version'", pages)
+        self.assertNotIn("'MAINTAINING.md'", pages)
+        self.assertNotIn("'.claude/", pages)
+        self.assertIn('maintain.py verify-site', (ROOT / 'tools/build_pages.sh').read_text())
         self.assertIn('python-version-file: .python-version', pages)
         self.assertIn('node-version-file: .node-version', tests)
         self.assertIn('python3 tools/maintain.py test', tests)

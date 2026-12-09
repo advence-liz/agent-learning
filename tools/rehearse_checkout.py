@@ -45,7 +45,11 @@ def main():
             ['setup', '--project', 'algorithm-node'], ['test', '--project', 'algorithm-node'],
         ):
             run([sys.executable, 'tools/maintain.py', *command], cwd=checkout, env=env)
-        assert (checkout / '.site/build/MAINTAINING.html').is_file()
+        skill = checkout / '.claude/skills/project-maintenance'
+        assert (skill / 'SKILL.md').is_file()
+        assert (skill / 'references/operations.md').is_file()
+        assert not (checkout / 'MAINTAINING.md').exists()
+        run([sys.executable, 'tools/maintain.py', 'verify-site'], cwd=checkout, env=env)
         print(f'PASS clean recovery: {commit}; empty HOME/cache, path containing spaces, full site and offline example')
     return 0
 

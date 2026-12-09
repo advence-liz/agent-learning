@@ -1,6 +1,6 @@
 # 换电脑后，靠仓库即可恢复开发与站点发布
 
-**本仓库的可维护入口是本手册和 `python3 tools/maintain.py`：源码从 Git 恢复，依赖从锁文件重建，授权重新登录，实验数据单独恢复。** 不要求安装任何 AI 编程工具，也不依赖原电脑的用户名、SSH 别名或聊天记录。
+**本仓库以 `tools/` 脚本执行操作、CI 强制校验、[项目级 skill](../SKILL.md) 编排多步维护；本文件只是按需操作参考，不进入课程站点。** 源码从 Git 恢复，依赖从锁文件重建，授权重新登录，实验数据单独恢复；不要求安装任何 AI 编程工具，也不依赖原电脑的用户名、SSH 别名或聊天记录。
 
 | 要解决的问题 | 从哪里开始 | 完成标准 |
 |---|---|---|
@@ -83,12 +83,12 @@ python3 tools/maintain.py build
 python3 tools/maintain.py serve
 ```
 
-打开 http://127.0.0.1:8001 。至少检查首页、一个有 D2 图的章节、一个实战项目页面，以及首页“维护手册”链接。新电脑恢复环境和浏览器验收都通过后，再退役旧电脑。
+打开 http://127.0.0.1:8001 。至少检查首页、一个有 D2 图的章节和一个实战项目页面；确认首页与搜索没有项目维护入口，旧 `/MAINTAINING.html` 不再提供手册。新电脑恢复环境和浏览器验收都通过后，再退役旧电脑。
 
 - `setup` 默认仅安装站点锁定依赖并重建 `.site/docs/` 软链接。目录移动、用户名改变后也要重跑，不能搬旧软链接。
 - `doctor` 不联网测试账户、不安装依赖、不启动 Docker；它检查命令存在、Node 基线及私有规则存在性，不替代 `check` / `build`。
 - `check` 跑维护单测、章间衔接、私有发布扫描和课程图编译；**不包含所有教学工程测试**。
-- `build` 使用与 Pages 相同的 `tools/build_pages.sh`，默认生成可公开链接模式的 `.site/build/`；缺少私有规则直接失败。
+- `build` 使用与 Pages 相同的 `tools/build_pages.sh`，默认生成可公开链接模式的 `.site/build/`；缺少私有规则直接失败。构建后自动执行 `verify-site`，拒绝维护页、skill 路径或维护入口混入产物及搜索索引；也可单独运行 `python3 tools/maintain.py verify-site`。
 - `serve` 只服务已有静态产物，只绑定 loopback。Ctrl+C 停止；维护入口对每个子命令设 30 分钟上限，长时间写作预览可用下节的 `mkdocs serve`。
 
 ### 1.5 各工程只安装需要的那一个
@@ -196,11 +196,11 @@ gh secret list --repo advence-liz/agent-learning
 
 ### 3.2 提交只包含本次改动，默认通过 PR 合入 main
 
-本地检查与浏览器验收通过后，核对 `git status`、`git diff` 和暂存区，只暂存明确文件。不提交 `.env`、私有规则、运行数据、模型权重或缓存。公共 Git 源码也可被任何人访问，发布扫描不是整个仓库的密钥扫描器：当前只扫描 README、STYLE、本手册、课程 Markdown 和登记的项目讲义，不扫描所有源码与原生 HTML。
+本地检查与浏览器验收通过后，核对 `git status`、`git diff` 和暂存区，只暂存明确文件。不提交 `.env`、私有规则、运行数据、模型权重或缓存。公共 Git 源码也可被任何人访问，发布扫描不是整个仓库的密钥扫描器：当前只扫描 README、STYLE、课程 Markdown 和登记的项目讲义，不扫描所有源码与原生 HTML。项目维护 skill 和本参考不作为课程内容扫描或挂载；但本仓库公开，版本管理中的维护文件仍不能保存任何秘密。
 
 推送任务分支并开 PR，检查 Tests，合入 `main` 才触发正式发布。若仓库维护者明确批准直接快进 `main`，同样需要确认远端最新、检查通过且没有分支保护阻拦；绝不强推。不要把已合并 PR 的旧分支继续推送当成新发布。
 
-Pages push 触发路径以 `.github/workflows/pages.yml` 为准：课程、README、本手册、STYLE、运行时版本文件、课程清单、`code/*/docs/**`、发布规则、工具、`.site` 和 Pages workflow。仅修改教学源码不会部署静态站点，但 Tests 会验证；需要主动重新部署 main 时执行：
+Pages push 触发路径以 `.github/workflows/pages.yml` 为准：课程、README、STYLE、运行时版本文件、课程清单、`code/*/docs/**`、发布规则、工具、`.site` 和 Pages workflow。仅修改教学源码不会部署静态站点，但 Tests 会验证；需要主动重新部署 main 时执行：
 
 ```sh
 gh workflow run pages.yml --repo advence-liz/agent-learning --ref main
@@ -208,7 +208,7 @@ gh workflow run pages.yml --repo advence-liz/agent-learning --ref main
 
 ### 3.3 按完整 SHA 找运行，不把“最近一次绿了”当成这次上线
 
-合入后获取 `origin/main` 的完整 SHA，再选择匹配该 `headSha` 的 Pages run：
+仅修改项目 skill、其参考或教学源码时，若未命中 Pages paths，只需核对同 SHA 的 Tests，并报告“本次未部署站点”；不为凑 Pages 记录额外部署。以下步骤仅用于本次确实触发了站点发布的情况：合入后获取 `origin/main` 的完整 SHA，再选择匹配该 `headSha` 的 Pages run：
 
 ```sh
 git fetch origin main
@@ -225,7 +225,7 @@ gh api repos/advence-liz/agent-learning/pages --jq .html_url
 
 | 自动化 | 当前覆盖 | 没覆盖的边界 |
 |---|---|---|
-| Pages | 强制私有发布扫描、课程 D2 编译、站点构建、HTML 本机路径检查 | 不运行教学应用服务端 |
+| Pages | 强制私有发布扫描、课程 D2 编译、站点构建、维护发布边界与 HTML 本机路径检查 | 不运行教学应用服务端 |
 | Tests | 维护工具回归；自动发现所有 Node / Python 工程并运行类型检查、已有 lint 与离线测试；客服额外 eval / Next build | ML 需手动 `run_ml=true`；不启动 Docker 或真实模型 |
 | 恢复演练 | 干净源码快照、SQLite 往返、隔离 PostgreSQL / S3 状态恢复 | 真实旧历史与可选 Langfuse 仍需按自己的备份验收 |
 
@@ -345,7 +345,7 @@ python3 tools/rehearse_platform.py
 python3 tools/rehearse_checkout.py
 ```
 
-工具只导出当前 `HEAD` 的受版本控制源码到带空格的新目录；使用空 HOME、独立 uv/npm 缓存，不复制私有词表、旧 `.venv`、node_modules 或本机凭据，然后重新安装站点、运行检查、构建网站和最小算法工程。私有规则仅通过进程环境传入，结束后清理本次临时目录。
+工具只导出当前 `HEAD` 的受版本控制源码到带空格的新目录；使用空 HOME、独立 uv/npm 缓存，不复制私有词表、旧 `.venv`、node_modules 或本机凭据，然后重新安装站点、运行检查、构建网站和最小算法工程；确认项目 skill 与参考随源码存在，但未混入站点产物。私有规则仅通过进程环境传入，结束后清理本次临时目录。
 
 这验证的是干净源码与空用户配置恢复，不是物理换了一台电脑：Git、Python、uv、Node、D2 的二进制仍来自当前机器。实际迁移时仍要先按第 1 节安装工具、重新登录，并在新电脑浏览器完成验收。
 

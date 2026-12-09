@@ -135,6 +135,8 @@ def on_page_context(context, page, config, nav, **kwargs):
 
 
 def on_page_markdown(markdown, page, **kwargs):
+    if page.file.src_uri == 'index.md':
+        markdown = re.sub(r'<!-- project-maintenance:start -->.*?<!-- project-maintenance:end -->', '', markdown, flags=re.S)
     markdown = re.sub(r'<details>', '<details markdown="1">', markdown)
     src_dir = os.path.dirname(os.path.join(ROOT, page.file.src_uri))
 

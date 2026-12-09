@@ -79,7 +79,6 @@ AUTO_REWRITTEN = {'local-paths'}
 def files():
     yield os.path.join(ROOT, 'README.md')
     yield os.path.join(ROOT, 'STYLE.md')
-    yield os.path.join(ROOT, 'MAINTAINING.md')
     for d in (*ORDER, *PROJECT_DOC_DIRS):
         base = os.path.join(ROOT, d)
         for dirpath, _, names in os.walk(base):

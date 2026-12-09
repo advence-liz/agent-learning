@@ -12,7 +12,6 @@ on:
     paths:
       - 'p*-*/**'
       - 'README.md'
-      - 'MAINTAINING.md'
       - 'STYLE.md'
       - '.python-version'
       - '.node-version'

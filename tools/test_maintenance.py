@@ -75,32 +75,129 @@ class MaintenanceTests(unittest.TestCase):
             self.assertFalse(marker.exists(), '超时后孙进程仍在继续运行')
 
     def test_documented_offline_launch_overrides_dotenv(self):
-        text = (ROOT / 'MAINTAINING.md').read_text()
+        text = (ROOT / '.claude/skills/project-maintenance/references/operations.md').read_text()
         self.assertIn('SUPPORT_OPENAI_MODEL= npm run dev', text)
         self.assertNotIn('env -u SUPPORT_OPENAI_MODEL npm run dev', text)
 
-    def test_handbook_is_in_publication_scan(self):
+    def test_project_maintenance_is_not_course_content(self):
         import check_publish
-        self.assertIn(str(ROOT / 'MAINTAINING.md'), set(check_publish.files()))
-
-    def test_home_has_a_direct_handbook_link_outside_collapsed_readme(self):
+        scanned = set(check_publish.files())
+        self.assertNotIn(str(ROOT / 'MAINTAINING.md'), scanned)
+        self.assertFalse(any('.claude' in Path(path).relative_to(ROOT).parts for path in scanned))
+        self.assertFalse((ROOT / 'MAINTAINING.md').exists())
         template = (ROOT / '.site/overrides/partials/course-home.html').read_text()
-        visible = template.split('<details', 1)[0]
-        self.assertIn("'MAINTAINING.html' | url", visible)
+        self.assertNotIn('MAINTAINING', template)
+        self.assertNotIn('project-maintenance', template)
 
-    def test_site_mounts_handbook_on_a_fresh_checkout(self):
+    def test_home_excludes_repository_maintenance_from_rendering_and_search(self):
+        from types import SimpleNamespace
+        spec = importlib.util.spec_from_file_location('maintenance_site_hooks', ROOT / '.site/hooks.py')
+        hooks = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hooks)
+        readme = (ROOT / 'README.md').read_text()
+        self.assertIn('<!-- project-maintenance:start -->', readme)
+        self.assertIn('.claude/skills/project-maintenance/SKILL.md', readme)
+        home = SimpleNamespace(file=SimpleNamespace(src_uri='index.md'))
+        result = hooks.on_page_markdown(readme, home)
+        self.assertNotIn('project-maintenance', result)
+        self.assertNotIn('tools/maintain.py', result)
+        self.assertNotIn('## 项目维护', result)
+        self.assertIn('## 配套代码', result)
+
+    def test_site_does_not_mount_private_maintenance_even_after_an_old_build(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / 'tools').mkdir()
-            (root / '.site').mkdir()
+            (root / '.site/docs').mkdir(parents=True)
             (root / 'curriculum.json').write_text('[]')
             (root / 'README.md').write_text('home')
-            (root / 'MAINTAINING.md').write_text('maintenance')
+            legacy = root / '.site/docs/MAINTAINING.md'
+            legacy.symlink_to(root / 'MAINTAINING.md')
             for name in ('build_site.py', 'project_docs.py'):
                 shutil.copy2(ROOT / 'tools' / name, root / 'tools' / name)
-            subprocess.run([os.sys.executable, str(root / 'tools/build_site.py')], check=True, capture_output=True)
-            self.assertEqual((root / '.site/docs/MAINTAINING.md').resolve(), root.resolve() / 'MAINTAINING.md')
-            self.assertTrue((root / '.site/docs/MAINTAINING.md').is_file())
+            for _ in range(2):
+                subprocess.run([os.sys.executable, str(root / 'tools/build_site.py')], check=True, capture_output=True)
+                self.assertFalse(os.path.lexists(legacy))
+                self.assertFalse((root / '.site/docs/.claude').exists())
+
+    def test_site_does_not_delete_unrecognized_regular_maintenance_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'tools').mkdir()
+            (root / '.site/docs').mkdir(parents=True)
+            (root / 'curriculum.json').write_text('[]')
+            (root / 'README.md').write_text('home')
+            legacy = root / '.site/docs/MAINTAINING.md'
+            legacy.write_text('keep local work')
+            for name in ('build_site.py', 'project_docs.py'):
+                shutil.copy2(ROOT / 'tools' / name, root / 'tools' / name)
+            result = subprocess.run([os.sys.executable, str(root / 'tools/build_site.py')], capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(legacy.read_text(), 'keep local work')
+
+    def test_site_boundary_check_rejects_private_artifacts_and_indexed_links(self):
+        module = self.load_module()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            build = root / '.site/build'
+            build.mkdir(parents=True)
+            (root / 'code').mkdir()
+            index = build / 'index.html'
+            index.write_text('course home')
+            with patch.object(module, 'ROOT', root), redirect_stderr(io.StringIO()):
+                self.assertEqual(module.main(['verify-site']), 0)
+                legacy = build / 'MAINTAINING.html'
+                legacy.write_text('private maintenance')
+                self.assertEqual(module.main(['verify-site']), 1)
+                legacy.unlink()
+                for link in ('.claude/skills/project-maintenance/SKILL.md',
+                             '.claude/skills/project-maintenance/', '[维护](MAINTAINING.md)',
+                             'tools/maintain.py'):
+                    with self.subTest(link=link):
+                        index.write_text(link)
+                        self.assertEqual(module.main(['verify-site']), 1)
+                index.write_text('course home')
+                (build / 'search').mkdir()
+                (build / 'search/search_index.json').write_text('{"text":"MAINTAINING.html"}')
+                self.assertEqual(module.main(['verify-site']), 1)
+
+    def test_site_boundary_allows_maintenance_words_in_a_source_git_ref(self):
+        module = self.load_module()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'code').mkdir()
+            build = root / '.site/build'
+            build.mkdir(parents=True)
+            refs = ('docs/project-maintenance', 'docs/MAINTAINING.md', 'docs/MAINTAINING.html',
+                    'docs/tools/maintain.py')
+            (build / 'index.html').write_text('<a href="NOTMAINTAINING.html">unrelated</a>\n' + '\n'.join(
+                f'<a href="https://github.com/owner/repo/blob/{ref}/code/agent/README.md">source</a>' for ref in refs))
+            with patch.object(module, 'ROOT', root), redirect_stderr(io.StringIO()):
+                self.assertEqual(module.main(['verify-site']), 0)
+
+    def test_site_boundary_rejects_private_directories_and_missing_build(self):
+        module = self.load_module()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'code').mkdir()
+            with patch.object(module, 'ROOT', root), redirect_stderr(io.StringIO()):
+                self.assertEqual(module.main(['verify-site']), 1)
+                build = root / '.site/build'
+                build.mkdir(parents=True)
+                (build / 'index.html').write_text('course')
+                (build / '.claude').mkdir()
+                self.assertEqual(module.main(['verify-site']), 1)
+
+    def test_project_skill_and_references_are_checkout_local(self):
+        skill = ROOT / '.claude/skills/project-maintenance/SKILL.md'
+        text = skill.read_text()
+        self.assertTrue(text.startswith('---\nname: project-maintenance\n'))
+        self.assertIn('description:', text)
+        self.assertIn('references/operations.md', text)
+        self.assertIn('tools/maintain.py', text)
+        self.assertNotIn('/Users/', text)
+        self.assertNotIn('~/.claude/skills', text)
+        self.assertTrue((skill.parent / 'references/operations.md').is_file())
 
     def test_build_exit_status_survives_partial_output(self):
         with tempfile.TemporaryDirectory() as directory:

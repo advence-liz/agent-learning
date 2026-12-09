@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import signal
@@ -81,7 +82,7 @@ def doctor(project):
     failed = False
     for tool in required:
         found = shutil.which(tool)
-        print(f'{"OK" if found else "MISSING"} {tool}: {found or "请按 MAINTAINING.md 安装"}')
+        print(f'{"OK" if found else "MISSING"} {tool}: {found or "请按项目 skill 的 references/operations.md 安装"}')
         failed |= not bool(found)
     if node_needed and shutil.which('node'):
         version = subprocess.check_output(['node', '--version'], text=True, timeout=10).strip()
@@ -95,8 +96,28 @@ def doctor(project):
         print('INFO d2 基线版本见 .github/workflows/pages.yml；Python 由 uv 按锁文件恢复。')
     if project in ('interview-platform-node', 'all'):
         print('INFO Docker Compose 仅完整 platform 集成实验需要；本命令不启动容器。')
-    print('INFO 本地体检不验证 GitHub 写权限、CI 配置或线上状态；见维护手册的发布验收。')
+    print('INFO 本地体检不验证 GitHub 写权限、CI 配置或线上状态；见 .claude/skills/project-maintenance/references/operations.md 的发布验收。')
     return int(failed)
+
+
+def verify_site():
+    build = ROOT / '.site/build'
+    if not (build / 'index.html').is_file():
+        raise ValueError('站点产物不存在，请先构建。')
+    maintenance = re.compile(
+        r'(?<![\w.-])(?:MAINTAINING\.(?:html|md)|tools/maintain\.py)(?![\w./-])'
+        r'|\.claude/skills/project-maintenance(?![\w.-])|<!-- project-maintenance:'
+    )
+    for path in build.rglob('*'):
+        relative = path.relative_to(build)
+        if '.claude' in relative.parts or path.stem == 'MAINTAINING' or 'project-maintenance' in relative.parts:
+            raise ValueError('项目维护文件混入站点：' + str(relative))
+        if path.is_file() and path.suffix in ('.html', '.json', '.md'):
+            text = path.read_text(encoding='utf-8')
+            if maintenance.search(text):
+                raise ValueError('项目维护入口混入站点正文或搜索索引：' + str(relative))
+    print('OK 项目维护内容未进入站点产物或搜索索引')
+    return 0
 
 
 def main(argv=None):
@@ -113,10 +134,13 @@ def main(argv=None):
     item.add_argument('--include-ml', action='store_true')
     sub.add_parser('check', help='维护测试、衔接、私有发布检查、全部课程图')
     sub.add_parser('build', help='要求私有规则，调用与 Pages 相同的构建脚本')
+    sub.add_parser('verify-site', help='检查产物和搜索索引不包含项目维护内容')
     item = sub.add_parser('serve', help='仅在 loopback 预览已有静态产物')
     item.add_argument('--port', type=int, default=8001)
     args = parser.parse_args(argv)
     try:
+        if args.command == 'verify-site':
+            return verify_site()
         if args.command == 'matrix':
             manifest = 'package.json' if args.kind == 'node' else 'pyproject.toml'
             selected = sorted(name for name, path in projects().items() if name != 'site' and (path / manifest).is_file() and (args.include_ml or name != 'ml'))

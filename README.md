@@ -343,11 +343,8 @@ Node 版需要 Node 24 以上，直接运行 `.ts` 文件，没有构建步骤�
 
 Agent 相关测试使用离线 fake 模型；算法示例和测试不使用模型。要连真实模型，设置 `ANTHROPIC_API_KEY`（可选 `ANTHROPIC_BASE_URL`）。
 
-## 维护
+<!-- project-maintenance:start -->
+## 项目维护
 
-**换电脑、开发、发布和故障恢复统一看 [维护手册](MAINTAINING.md)**；本地入口为 `python3 tools/maintain.py --help`，不依赖个人 AI 工具或历史聊天记录。
-
-- 网页版预览：`cd .site && uv run mkdocs serve`，打开 http://127.0.0.1:8000（导航按 `curriculum.json` 自动生成，新章节写出来刷新就有；新增**部分目录**时先跑 `python3 tools/build_site.py`）
-- 章节清单的唯一来源是 `curriculum.json`，「部分」的顺序、标题、简介在 `tools/parts.py`；改完重跑 `python3 tools/build_readme.py`，再跑 `python3 tools/check_path.py` 检查章间衔接
-- 写作规范：`STYLE.md`
-- 原站更新了新章节：重新抓 sitemap（`/sitemap.xml` 里 `/zh/ai-coding/` 开头的地址），在 `curriculum.json` 里追加
+维护能力属于项目工程层，不作为课程发布：本地命令 `python3 tools/maintain.py --help`；多步流程见随仓库迁移的 [project-maintenance skill](.claude/skills/project-maintenance/SKILL.md)，无 AI 工具时按其操作参考执行。
+<!-- project-maintenance:end -->

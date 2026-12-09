@@ -35,6 +35,7 @@ uv run --frozen mkdocs build 2>&1 | { grep -vE "is not found among documentation
 test -f build/index.html
 
 echo "== 产物自检"
+python3 ../tools/maintain.py verify-site
 # 发布模式下不应残留本机绝对路径和 vscode:// 链接
 leaks=$(grep -rlE '/Users/[A-Za-z]|vscode://file' build --include='*.html' || true)
 if [[ -n "$leaks" ]]; then
