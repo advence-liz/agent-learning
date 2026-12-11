@@ -41,7 +41,7 @@ D2_MIN_SCALE = 0.75
 # 部分的顺序和标题来自 tools/parts.py（与 README 共用，唯一来源）
 import sys
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
-from parts import AGENT_PARTS, ALGORITHM_PART, BACKEND_PART, INDEPENDENT_PARTS, BY_ID, chapter_groups, nav_label  # noqa: E402
+from parts import AGENT_PARTS, ALGORITHM_PART, BACKEND_PART, OPERATIONS_PART, INDEPENDENT_PARTS, BY_ID, chapter_groups, nav_label  # noqa: E402
 from project_docs import PROJECT_PAGE_PATHS, PROJECT_TAB, PROJECTS  # noqa: E402
 
 
@@ -128,6 +128,7 @@ def on_page_context(context, page, config, nav, **kwargs):
     ]
     context['course_algorithm'] = entries.get(ALGORITHM_PART)
     context['course_backend'] = entries.get(BACKEND_PART)
+    context['course_operations'] = entries.get(OPERATIONS_PART)
     context['course_lectures'] = entries.get('p8-technical-lectures')
     pages_by_source = {chapter.file.src_uri: chapter.url for chapter in nav.pages}
     context['course_projects'] = [dict(title=p.title, url=pages_by_source[p.start])

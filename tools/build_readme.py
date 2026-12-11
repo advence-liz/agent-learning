@@ -18,11 +18,12 @@ lines = []
 w = lines.append
 w('# 开发学习知识库')
 w('')
-w('> **三条独立学习路线**：Agent 研发练应用交付，数据结构与算法练解题，后端系统练故障追问与系统设计。按目标选自己的导读。')
+w('> **四条独立学习路线**：Agent 研发练应用交付，数据结构与算法练解题，后端系统练故障追问与系统设计，服务运维体系练安全发布、观测和恢复。按目标选自己的导读。')
 w('')
 w('- **[Agent 研发 →](p0-core/00-guide.md)**：从上下文与工具调用入门，拆解工业级实现，手写自己的 Agent，再准备研发面试。')
 w('- **[数据结构与算法 →](p9-algorithms/00-guide.md)**：用 TypeScript 练搜索、遍历和动态规划，最后实现任务依赖规划器。不需要模型或 API key。')
 w('- **[后端系统 →](p10-backend-systems/00-guide.md)**：围绕 SQL、缓存、MQ 和稳定性，拿同一条订单链路练首问、故障追问和限时设计。')
+w('- **[服务运维体系 →](p11-service-operations/00-guide.md)**：从镜像、配置和 Kubernetes 到日志告警、数据迁移、备份恢复与事故响应，用可核查证据完成服务交付。')
 for project in PROJECTS:
     w(f'- **[{project.title} →]({project.start})**：{project.summary}')
 w('')
