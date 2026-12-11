@@ -8,6 +8,8 @@
 
 这个实验不安装第三方依赖，也不启动 Docker。它只验证协议边界与恢复方法，不验证 Kubernetes、真实负载、TLS、账号隔离、PostgreSQL PITR 或跨区域容灾。
 
+本章是标准库机制实验，不替代完整项目。必修的 [服务运维实验室](../code/service-ops-lab/docs/index.md) 把同一个 API 和 worker 贯穿幂等、容量拒绝、指标、备份与重启恢复；请完成 [六关实操](../code/service-ops-lab/docs/01-lab-path.md) 后再提交总验收。
+
 ## 请求证据与恢复证据各走自己的路径
 
 ```d2
