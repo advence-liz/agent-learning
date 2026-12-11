@@ -1,10 +1,11 @@
 # 开发学习知识库
 
-> **三条独立学习路线**：Agent 研发练应用交付，数据结构与算法练解题，后端系统练故障追问与系统设计。按目标选自己的导读。
+> **四条独立学习路线**：Agent 研发练应用交付，数据结构与算法练解题，后端系统练故障追问与系统设计，服务运维体系练安全发布、观测和恢复。按目标选自己的导读。
 
 - **[Agent 研发 →](p0-core/00-guide.md)**：从上下文与工具调用入门，拆解工业级实现，手写自己的 Agent，再准备研发面试。
 - **[数据结构与算法 →](p9-algorithms/00-guide.md)**：用 TypeScript 练搜索、遍历和动态规划，最后实现任务依赖规划器。不需要模型或 API key。
 - **[后端系统 →](p10-backend-systems/00-guide.md)**：围绕 SQL、缓存、MQ 和稳定性，拿同一条订单链路练首问、故障追问和限时设计。
+- **[服务运维体系 →](p11-service-operations/00-guide.md)**：从镜像、配置和 Kubernetes 到日志告警、数据迁移、备份恢复与事故响应，用可核查证据完成服务交付。
 - **[AI 客服实战 →](code/ai-support-lab/docs/index.md)**：独立运行 LangChain.js 与 Vercel AI SDK 客服，练引用、查单、工单与故障恢复。
 - **[Research Agent →](code/interview-node/docs/index.md)**：先跑手写研究 Agent，再对照 LangGraph 工程版的审批、恢复与产物发布。
 - **[Mini Coding Agent →](code/mini_cc-node/docs/index.md)**：离线跑通命令行 Agent，再用 21 章递进课程拆解其运行时。
@@ -324,6 +325,40 @@
 - [ ] [缓存：减少回源，但别把缓存当成事实来源](p10-backend-systems/03-cache.md) · ✍️ 原创
 - [ ] [消息队列：允许重复投递，但不能重复产生业务效果](p10-backend-systems/04-queues.md) · ✍️ 原创
 - [ ] [系统设计实战：用一条订单链路验证取舍](p10-backend-systems/05-system-design.md) · ✍️ 原创
+
+<a id="p11-service-operations"></a>
+## 服务运维体系
+
+沿版本、配置、流量、数据和证据链，学会安全交付、观测、止损与恢复服务。
+
+- [ ] [服务运维体系：交付的是可恢复的服务](p11-service-operations/00-guide.md) · ✍️ 原创
+
+### 交付与运行
+
+- [ ] [服务地图：先画清状态归属，再谈运行平台](p11-service-operations/01-service-map.md) · ✍️ 原创
+- [ ] [构建与发布：版本证据穿过 CI、GitOps 和业务请求](p11-service-operations/02-delivery-release.md) · ✍️ 原创
+- [ ] [运行承载与容量：探针、流量和资源共同决定可用性](p11-service-operations/03-runtime-capacity.md) · ✍️ 原创
+- [ ] [配置与密钥：审批、读取和生效是不同阶段](p11-service-operations/04-config-secrets.md) · ✍️ 原创
+- [ ] [网络与身份：先定位请求在哪一层被拒绝](p11-service-operations/05-network-auth.md) · ✍️ 原创
+
+### 观测与故障
+
+- [ ] [观测：日志、指标和链路共同解释用户影响](p11-service-operations/06-observability.md) · ✍️ 原创
+
+### 数据与恢复
+
+- [ ] [数据迁移：新旧代码共存时保持数据兼容](p11-service-operations/07-data-migrations.md) · ✍️ 原创
+- [ ] [备份与恢复：读回原记录才算完成](p11-service-operations/08-backup-recovery.md) · ✍️ 原创
+- [ ] [存储与任务：持久化、重试和清理都要有边界](p11-service-operations/09-storage-jobs.md) · ✍️ 原创
+
+### 事故响应
+
+- [ ] [事故响应：先止损，再用证据证明根因](p11-service-operations/10-incident-response.md) · ✍️ 原创
+
+### 安全与验收
+
+- [ ] [多区域与成本：不扩散副作用和账单](p11-service-operations/11-regions-cost.md) · ✍️ 原创
+- [ ] [最小运维实验：正负例与恢复记录分别验收](p11-service-operations/12-operations-lab.md) · ✍️ 原创
 
 ## 配套代码
 

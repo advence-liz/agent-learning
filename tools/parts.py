@@ -3,7 +3,7 @@
 被 tools/build_readme.py、.site/hooks.py、tools/check_path.py 共用。
 章节清单仍在 curriculum.json；这里只管「部分」这一层。
 
-目录前缀是稳定 ID。p0…p8 在 Agent 栏目里按编号展示；p9、p10 是独立栏目，不展示编号。
+目录前缀是稳定 ID。p0…p8 在 Agent 栏目里按编号展示；p9 起是独立栏目，不展示编号。
 推荐路线由 track 表示：Agent 主线 0→1→2→3→4→7，选修 5→6，第 8 部分是讲义；这些都不影响算法栏目的阅读顺序。
 """
 
@@ -33,13 +33,16 @@ PARTS = [
      '按专题学习数据结构、搜索、图论、动态规划和数学，用 TypeScript 实验与综合练习自检', '独立路线，可系统学或按面试题型复习', 'supplement'),
     ('p10-backend-systems', 10, '后端系统',
      '用订单链路练 SQL、缓存、消息可靠性、过载保护和系统设计', '先刷 P0 题，再用限时模拟检验', 'backend'),
+    ('p11-service-operations', 11, '服务运维体系',
+     '沿版本、配置、流量、数据和证据链，学会安全交付、观测、止损与恢复服务', '独立路线：先跑最小实验，再按故障场景查阅', 'operations'),
 ]
 
 ORDER = [p[0] for p in PARTS]
 BY_ID = {p[0]: p for p in PARTS}
 ALGORITHM_PART = 'p9-algorithms'
 BACKEND_PART = 'p10-backend-systems'
-INDEPENDENT_PARTS = (ALGORITHM_PART, BACKEND_PART)
+OPERATIONS_PART = 'p11-service-operations'
+INDEPENDENT_PARTS = (ALGORITHM_PART, BACKEND_PART, OPERATIONS_PART)
 AGENT_PARTS = [pid for pid in ORDER if pid not in INDEPENDENT_PARTS]
 
 

@@ -11,9 +11,63 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class NavigationTests(unittest.TestCase):
+    def test_service_operations_are_independent_complete_and_scanned(self):
+        import check_publish
+        from parts import INDEPENDENT_PARTS
+
+        group = 'p11-service-operations'
+        self.assertIn(group, INDEPENDENT_PARTS)
+        curriculum = json.loads((ROOT / 'curriculum.json').read_text())
+        entries = [c for c in curriculum if c['part'] == group]
+        self.assertEqual(len(entries), 13)
+        self.assertEqual([c['idx'] for c in entries], list(range(13)))
+        self.assertEqual(entries[0]['out'], f'{group}/00-guide.md')
+        paths = {ROOT / c['out'] for c in entries}
+        self.assertEqual(paths, set((ROOT / group).glob('*.md')))
+        self.assertTrue(paths <= {Path(p) for p in check_publish.files()})
+        readme = (ROOT / 'README.md').read_text()
+        guide = (ROOT / entries[0]['out']).read_text()
+        for chapter in entries:
+            self.assertIn(f']({chapter["out"]})', readme)
+            self.assertIn(f']({Path(chapter["out"]).name})', guide)
+        for path in paths:
+            content = path.read_text()
+            self.assertTrue(content.startswith('# '))
+            from urllib.parse import urlparse
+            public_sources = {'argo-cd.readthedocs.io', 'docs.aws.amazon.com', 'docs.docker.com',
+                              'docs.github.com', 'github.com', 'kubernetes.io', 'nodejs.org',
+                              'openid.net', 'opentelemetry.io', 'prometheus.io', 'www.postgresql.org'}
+            for url in re.findall(r'\]\((https://[^)]+)\)', content):
+                self.assertIn(urlparse(url).hostname, public_sources, url)
+            self.assertNotRegex(content, r'/Users/|arn:aws:|\b\d{12}\b|https?://(?!127\.0\.0\.1)(?:\d{1,3}\.){3}\d{1,3}')
+            for target in re.findall(r'\]\(([^:#)\s]+\.md)(?:#[^)]*)?\)', content):
+                self.assertTrue((path.parent / target).is_file(), f'{path.name}: {target}')
+            if path.name != '00-guide.md':
+                self.assertIn('<summary>提示</summary>', content)
+                self.assertIn('## 延伸阅读', content)
+
+    def test_service_operations_lab_runs_and_rejects_wrong_evidence(self):
+        import subprocess
+        import sys
+
+        text = (ROOT / 'p11-service-operations/12-operations-lab.md').read_text()
+        code = re.search(r'```python\n(.*?)\n```', text, re.S).group(1)
+        result = subprocess.run([sys.executable, '-I', '-c', code], capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('PASS cleanup:', result.stdout)
+        for original, wrong in (
+            ('== {"version": VERSION}', '== {"version": "wrong-version"}'),
+            ('== [(1, "report-ready")]', '== [(1, "wrong-record")]'),
+        ):
+            self.assertIn(original, code)
+            result = subprocess.run([sys.executable, '-I', '-c', code.replace(original, wrong)],
+                                    capture_output=True, text=True, timeout=15)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('AssertionError', result.stderr)
+
     def test_parts_display_in_numeric_order(self):
-        self.assertEqual([p[1] for p in PARTS], list(range(11)))
-        self.assertEqual(ORDER[-1], 'p10-backend-systems')
+        self.assertEqual([p[1] for p in PARTS], list(range(12)))
+        self.assertEqual(ORDER[-1], 'p11-service-operations')
 
     def test_algorithms_are_an_independent_track_and_all_pages_are_scanned(self):
         import check_publish
@@ -49,13 +103,13 @@ class NavigationTests(unittest.TestCase):
         hooks = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(hooks)
         nav = hooks.on_config({})['nav']
-        self.assertEqual([next(iter(item)) for item in nav], ['首页', 'Agent 研发', '数据结构与算法', '后端系统', '实战项目'])
+        self.assertEqual([next(iter(item)) for item in nav], ['首页', 'Agent 研发', '数据结构与算法', '后端系统', '服务运维体系', '实战项目'])
         self.assertEqual(nav[0]['首页'], 'index.md')
         agent = nav[1]['Agent 研发']
         self.assertEqual(agent[0], {'Agent 导读': 'p0-core/00-guide.md'})
         self.assertEqual([int(next(iter(group)).split(' · ')[0]) for group in agent[1:]], list(range(9)))
         curriculum = json.loads((ROOT / 'curriculum.json').read_text())
-        expected_agent = [c['out'] for c in curriculum if c['part'] not in ('p9-algorithms', 'p10-backend-systems')]
+        expected_agent = [c['out'] for c in curriculum if c['part'] not in ('p9-algorithms', 'p10-backend-systems', 'p11-service-operations')]
         def chapter_paths(items):
             for item in items:
                 path = next(iter(item.values()))
@@ -67,6 +121,9 @@ class NavigationTests(unittest.TestCase):
         self.assertEqual(list(chapter_paths(agent[1:])), expected_agent)
         self.assertEqual(list(chapter_paths(nav[3]['后端系统'])), [
             c['out'] for c in curriculum if c['part'] == 'p10-backend-systems'
+        ])
+        self.assertEqual(list(chapter_paths(nav[4]['服务运维体系'])), [
+            c['out'] for c in curriculum if c['part'] == 'p11-service-operations'
         ])
         algorithms = nav[2]['数据结构与算法']
         self.assertEqual([next(iter(group.values())) for group in algorithms[:4]], [
@@ -138,6 +195,7 @@ class NavigationTests(unittest.TestCase):
                          ['p2-agent-basics', 'p4-mini-cc', 'p7-interview'])
         self.assertEqual(hooks_context['course_algorithm']['url'], 'p9-algorithms/00-guide.html')
         self.assertEqual(hooks_context['course_backend']['url'], 'p10-backend-systems/00-guide.html')
+        self.assertEqual(hooks_context['course_operations']['url'], 'p11-service-operations/00-guide.html')
         self.assertEqual(hooks_context['course_lectures']['url'], 'p8-technical-lectures/00-reading-guide.html')
         untouched = {}
         hooks.on_page_context(untouched, SimpleNamespace(is_homepage=False), {}, nav)
@@ -167,7 +225,7 @@ class NavigationTests(unittest.TestCase):
         offsets = [text.index(f'<a id="{pid}"></a>') for pid in [
             'p0-core', 'p1-tools', 'p2-agent-basics', 'p3-agent-internals',
             'p4-mini-cc', 'p5-ml', 'p6-nn-llm', 'p7-interview', 'p8-technical-lectures',
-            'p9-algorithms', 'p10-backend-systems',
+            'p9-algorithms', 'p10-backend-systems', 'p11-service-operations',
         ]]
         self.assertEqual(offsets, sorted(offsets))
 
