@@ -36,6 +36,10 @@ PROJECTS = (
             )),
     Project('Mini Coding Agent', 'code/mini_cc-node/docs',
             '离线跑通命令行 Agent，再用 21 章递进课程拆解其运行时。'),
+    Project('服务运维实验室', 'code/service-ops-lab/docs',
+            '运行本地 API 与 worker，验证幂等、背压、指标、备份与重启恢复，不依赖云或模型。', (
+                ('六关实操与验收', '01-lab-path.md'),
+            )),
 )
 PROJECT_DOC_DIRS = tuple(project.docs for project in PROJECTS)
 PROJECT_PAGE_PATHS = frozenset(path for project in PROJECTS for _, path in project.pages)

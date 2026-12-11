@@ -19,8 +19,12 @@ class NavigationTests(unittest.TestCase):
         self.assertIn(group, INDEPENDENT_PARTS)
         curriculum = json.loads((ROOT / 'curriculum.json').read_text())
         entries = [c for c in curriculum if c['part'] == group]
-        self.assertEqual(len(entries), 13)
-        self.assertEqual([c['idx'] for c in entries], list(range(13)))
+        self.assertEqual(len(entries), 19)
+        self.assertEqual([c['idx'] for c in entries], list(range(19)))
+        self.assertEqual([Path(c['out']).name for c in entries[:4]], [
+            '00-guide.md', '13-systems-foundations.md', '01-service-map.md', '14-infrastructure-code.md',
+        ])
+        self.assertEqual(len({c.get('section') for c in entries[1:]}), 7)
         self.assertEqual(entries[0]['out'], f'{group}/00-guide.md')
         paths = {ROOT / c['out'] for c in entries}
         self.assertEqual(paths, set((ROOT / group).glob('*.md')))
@@ -36,7 +40,10 @@ class NavigationTests(unittest.TestCase):
             from urllib.parse import urlparse
             public_sources = {'argo-cd.readthedocs.io', 'docs.aws.amazon.com', 'docs.docker.com',
                               'docs.github.com', 'github.com', 'kubernetes.io', 'nodejs.org',
-                              'openid.net', 'opentelemetry.io', 'prometheus.io', 'www.postgresql.org'}
+                              'openid.net', 'opentelemetry.io', 'prometheus.io', 'www.postgresql.org',
+                              'sre.google', 'roadmap.sh', 'developer.hashicorp.com', 'man7.org',
+                              'www.man7.org', 'www.gnu.org', 'www.kernel.org', 'docs.python.org',
+                              'www.freedesktop.org', 'learn.microsoft.com', 'ocw.mit.edu', 'web.mit.edu'}
             for url in re.findall(r'\]\((https://[^)]+)\)', content):
                 self.assertIn(urlparse(url).hostname, public_sources, url)
             self.assertNotRegex(content, r'/Users/|arn:aws:|\b\d{12}\b|https?://(?!127\.0\.0\.1)(?:\d{1,3}\.){3}\d{1,3}')
@@ -45,6 +52,30 @@ class NavigationTests(unittest.TestCase):
             if path.name != '00-guide.md':
                 self.assertIn('<summary>提示</summary>', content)
                 self.assertIn('## 延伸阅读', content)
+
+    def test_operations_learning_hub_and_project_are_required(self):
+        from project_docs import PROJECTS
+
+        guide = (ROOT / 'p11-service-operations/00-guide.md').read_text()
+        for marker in ('ops-learning-hub', 'ops-paths', 'ops-coverage', 'ops-project',
+                       '13-systems-foundations.md', '15-slo-error-budget.md',
+                       'https://sre.google/workbook/table-of-contents/',
+                       '../code/service-ops-lab/docs/index.md'):
+            self.assertIn(marker, guide)
+        project = next(p for p in PROJECTS if p.docs == 'code/service-ops-lab/docs')
+        self.assertEqual(len(project.pages), 2)
+        self.assertTrue((ROOT / 'code/service-ops-lab/service.py').is_file())
+        self.assertTrue((ROOT / 'code/service-ops-lab/test_service.py').is_file())
+        self.assertIn('ops-learning-hub', (ROOT / '.site/overrides/assets/stylesheets/course-preview.css').read_text())
+        spec = importlib.util.spec_from_file_location('site_hooks', ROOT / '.site/hooks.py')
+        hooks = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hooks)
+        nav = hooks.on_config({})['nav']
+        sections = nav[4]['服务运维体系']
+        self.assertEqual([next(iter(item)) for item in sections[1:]], [
+            '系统与环境', '基础设施与交付', '运行与安全', '可靠性与性能',
+            '数据与恢复', '事故与跨区', '治理与实战',
+        ])
 
     def test_service_operations_lab_runs_and_rejects_wrong_evidence(self):
         import subprocess
@@ -149,7 +180,7 @@ class NavigationTests(unittest.TestCase):
         hooks = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(hooks)
         projects = hooks.on_config({})['nav'][-1]['实战项目']
-        self.assertEqual([next(iter(item)) for item in projects], ['AI 客服实战', 'Research Agent', 'Mini Coding Agent'])
+        self.assertEqual([next(iter(item)) for item in projects], ['AI 客服实战', 'Research Agent', 'Mini Coding Agent', '服务运维实验室'])
         scanned = {Path(path) for path in files()}
         self.assertEqual(len(PROJECTS), len(projects))
         for project, item in zip(PROJECTS, projects):
